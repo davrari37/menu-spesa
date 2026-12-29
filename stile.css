@@ -58,6 +58,7 @@ li.rest { background: var(--box); margin-inline: -16px; padding-inline: 16px; }
 .line { display: flex; align-items: center; gap: 10px; min-height: 46px; } .line > :first-child { flex: 1; overflow-wrap: anywhere; }
 
 .ask { flex-wrap: wrap; } .ask > :first-child { flex: 1 1 130px; overflow-wrap: normal; }
+@media (max-width: 360px) { .ask > :first-child { flex-basis: 100%; } }
 
 .day { padding: 8px 0 12px; border-bottom: 1px solid var(--line); gap: 4px; }
 .day h2 small { font-size: 16px; font-weight: 400; color: var(--soft); margin-left: 4px; }
