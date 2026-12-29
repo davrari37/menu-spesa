@@ -1,0 +1,1 @@
+{ "name": "menu-spesa", "private": true, "type": "module", "scripts": { "test": "node --test prove/*.test.js" } }

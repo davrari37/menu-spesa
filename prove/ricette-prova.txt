@@ -1,0 +1,63 @@
+# Pulled pork di prova
+Pasti: Pranzo, Cena
+Porzioni: 3
+Minuti: 300
+Ingredienti:
+1 kg maiale
+2 cucchiai zucchero
+paprika q.b.
+1 cipolla
+Preparazione:
+Cuoci.
+
+# Pasta al pomodoro
+Pasti: Pranzo
+Porzioni: 4
+Minuti:
+Ingredienti:
+320 g pasta
+700 g passata
+2 spicchi aglio
+olio, sale e pepe q.b.
+50 g intruglio
+Preparazione:
+Cuoci la pasta.
+
+# Pancake
+Pasti: Colazione
+Porzioni: 2
+Minuti: 15
+Ingredienti:
+150 g farina
+200 ml latte
+2 cucchiai latte
+2 uova
+burro q.b.
+1 cucchiaino lievito
+Preparazione:
+Mescola.
+
+# Pollo o tofu
+Pasti: Cena
+Porzioni: 2
+Minuti:
+Ingredienti:
+300 g petto di pollo oppure 250 g tofu
+2 zucchine
+½ limone
+100 ml acqua
+1 filo d'olio
+Preparazione:
+Rosola.
+
+# Frittata
+Pasti: Cena
+Porzioni: 2
+Minuti:
+Ingredienti:
+7 uova
+30 g grana
+1 cipolla
+latte q.b.
+Preparazione:
+Sbatti.
