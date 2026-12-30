@@ -1,9 +1,13 @@
 // Regole dell'app: le stesse della versione Android, con lo stesso formato dei dati.
 // Le funzioni che ricevono `d` lavorano sui dati e, dove indicato, li modificano.
-import { FOODS, DEPS, GUESS, PACKS, STAPLES, UNITS, SAME } from './tabelle.js';
+import { FOODS, DEPS, GUESS, PACKS, STAPLES, UNITS, SAME, FAMILIES, NOT_SWAP } from './tabelle.js';
 
-export const SCHEMA = 2;
+export const SCHEMA = 3;
 export const MEALS = ['Colazione', 'Pranzo', 'Cena'];
+/** Categorie delle ricette: i pasti del menù, più i dolci. */
+export const KINDS = [...MEALS, 'Dolci'];
+/** Pasto speciale: ricette da comprare e cucinare fuori dal menù. */
+export const OUT = 'x';
 export const DAYS = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
 export const SHIFTS = ['Nessun turno', 'Primo turno', 'Secondo turno'];
 export const STATES = ["Ce n'è", 'Sta finendo', 'Finito'];
@@ -23,7 +27,7 @@ export const showDate = (k, o) => new Date(utc(k)).toLocaleDateString('it-IT', {
 // ---- Dati ----
 
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
-export const emptyData = () => ({ version: SCHEMA, recipes: [], weeks: {}, templates: {}, extras: [], deps: {}, pantry: [], foods: {}, staples: [], counted: [], packs: {} });
+export const emptyData = () => ({ version: SCHEMA, recipes: [], weeks: {}, templates: {}, extras: [], deps: {}, pantry: [], foods: {}, staples: [], counted: [], packs: {}, menus: [] });
 
 const list = x => Array.isArray(x) ? x : [];
 const map = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
@@ -45,6 +49,7 @@ export function readData(x) {
     extras: list(x.extras).map(e => ({ id: newId(), done: false, dep: null, ...e })),
     deps: { ...map(x.deps) }, foods: { ...map(x.foods) }, packs: { ...map(x.packs) },
     pantry: list(x.pantry).map(s => ({ qty: null, unit: '', ...s })),
+    menus: list(x.menus).map(m => ({ id: newId(), name: '', ...m, dishes: slots(m.dishes) })),
     staples: list(x.staples).map(newStaple), counted: list(x.counted),
   };
 }
@@ -55,8 +60,8 @@ export function settle(d, day = today()) {
     const up = o => Object.values(o).flat().forEach(x => { if (x.recipe && !x.cooked) x.whole = true; });
     Object.values(d.templates).forEach(up);
     for (const [k, w] of Object.entries(d.weeks)) if (k >= monday(0, day)) up(w.dishes);
-    d.version = 2;
   }
+  d.version = SCHEMA;
   const names = [...new Set(d.pantry.map(s => s.name).filter(n => isStaple(d, n)))];
   d.pantry = d.pantry.filter(s => !names.includes(s.name));
   names.forEach(n => setStaple(d, n, 0, day));
@@ -79,6 +84,16 @@ export function removeDish(d, k, slot, i) {
 /** I piatti copiati in un'altra settimana ripartono da cucinare. */
 export const fresh = o => values(o, l => l.map(x => ({ ...x, choices: [...x.choices], cooked: false, used: [] })));
 
+/** Solo i pasti della settimana, senza le ricette fuori dal menù. */
+export const planned = o => Object.fromEntries(Object.entries(o).filter(([k]) => k !== OUT));
+/** Mette un menù in una settimana al posto di quello che c'è. Modifica `d`. */
+export function useMenu(d, k, o) {
+  const w = editWeek(d, k), out = w.dishes[OUT];
+  w.dishes = { ...fresh(planned(o)), ...(out && { [OUT]: out }) };
+}
+/** Salva i pasti di una settimana fra i menù preferiti. Modifica `d`. */
+export const saveMenu = (d, name, k) => { d.menus.push({ id: newId(), name, dishes: fresh(planned(week(d, k).dishes)) }); };
+
 export function saveRecipe(d, r) {
   const i = d.recipes.findIndex(x => x.id === r.id);
   if (i < 0) d.recipes.push(r); else d.recipes[i] = r;
@@ -88,6 +103,7 @@ export function deleteRecipe(d, id) {
   d.recipes = d.recipes.filter(r => r.id !== id);
   Object.values(d.weeks).forEach(w => clean(w.dishes));
   Object.values(d.templates).forEach(clean);
+  d.menus.forEach(m => clean(m.dishes));
 }
 
 // ---- Nomi ----
@@ -311,7 +327,8 @@ export function needs(d, key) {
 }
 
 /** Quello che serve meno quello che c'è in casa. Le settimane si servono in ordine: una scorta non conta due volte. */
-export function shopping(d, key, current = monday()) {
+export const shopping = (d, key, current = monday()) => serveWeeks(d, key, current).items;
+function serveWeeks(d, key, current) {
   const left = d.pantry.map(s => s.qty);
   const serve = item => {
     const own = d.pantry.map((s, n) => n).filter(n => d.pantry[n].name === item.name);
@@ -329,11 +346,59 @@ export function shopping(d, key, current = monday()) {
   };
   if (key >= current) Object.keys(d.weeks).filter(k => k >= current && k < key).sort().forEach(k => needs(d, k).forEach(serve));
   const ticked = week(d, key).ticked;
-  return needs(d, key).map(serve).map(i => {
+  const items = needs(d, key).map(serve).map(i => {
     const had = ticked[i.key], p = packs(d, i.name);
     const l = !p || i.covered || i.qty === null || i.unit !== p.unit ? [] : choosePacks(i.qty, p.sizes);
     return { ...i, packs: l, buy: l.length ? l.reduce((a, [s, n]) => a + s * n, 0) : i.qty, done: !i.covered && had !== undefined && (i.qty === null || i.qty <= had + EPS) };
   });
+  return { items, left };
+}
+
+// ---- Cosa cucino con quello che avanza ----
+
+/** Quello che resta libero: le scorte non impegnate dal menù e l'avanzo delle confezioni di questa settimana. */
+export function residues(d, current = monday()) {
+  const out = [], add = (name, qty, unit, buy) => { if (qty === null || qty > EPS) out.push({ name, qty, unit, buy }); };
+  const last = Object.keys(d.weeks).filter(k => k >= current).sort().pop() || current;
+  const { left } = serveWeeks(d, last, current);
+  d.pantry.forEach((s, n) => add(s.name, left[n], s.unit, false));
+  const { ticked } = week(d, current);
+  for (const i of shopping(d, current, current)) if (!i.covered && i.qty !== null) add(i.name, (i.done ? ticked[i.key] : i.buy) - i.qty, i.unit, true);
+  return out;
+}
+const RE_FAMILIES = FAMILIES.map(([n, e]) => [new RegExp(e), n]), RE_NOT = new RegExp(NOT_SWAP);
+export const family = n => { const f = fold(n); return RE_NOT.test(f) ? null : RE_FAMILIES.find(([re]) => re.test(f))?.[1] || null; };
+
+/** Ricette ordinate per quanto si possono fare con i residui; quello che manca si può sostituire o comprare. */
+export function suggest(d, current = monday()) {
+  const free = residues(d, current), names = [...new Set(free.map(s => s.name))];
+  if (!free.length) return [];
+  return d.recipes.map(r => {
+    const o = { recipe: r, have: [], some: [], swap: [], miss: [] }, seen = new Set();
+    for (const alt of parseLines(r.ingredients)) {
+      const l = alt.filter(i => !isStaple(d, i.name) && !WATER.test(i.name));
+      if (l.length < alt.length || seen.has(alt[0].name)) continue; // condimenti, acqua e righe ripetute non contano
+      seen.add(alt[0].name);
+      let best = [0, 'miss', alt[0].name];
+      for (const i of l) {
+        const own = free.filter(s => s.name === i.name);
+        let v = null;
+        if (own.length) {
+          let got = 0;
+          for (const s of own) { const c = i.qty === null || s.qty === null ? null : convert(d, s.name, s.qty, s.unit, i.unit); got += c === null ? Infinity : c; }
+          v = i.qty === null || got >= i.qty * .999 ? [3, 'have', i.name] : [2, 'some', i.name];
+        } else {
+          const f = family(i.name), other = f && names.find(n => family(n) === f);
+          if (other) v = [1, 'swap', { name: i.name, with: other }];
+        }
+        if (v && v[0] > best[0]) best = v;
+      }
+      o[best[1]].push(best[2]);
+    }
+    o.total = o.have.length + o.some.length + o.swap.length + o.miss.length;
+    o.score = o.total ? (o.have.length + (o.some.length + o.swap.length) * .6) / o.total : 0;
+    return o;
+  }).filter(o => o.score > 0).sort((a, b) => b.score - a.score || a.miss.length - b.miss.length || a.recipe.name.localeCompare(b.recipe.name, 'it'));
 }
 
 /** Quello che è nel carrello diventa scorta. Modifica `d`. */
@@ -374,6 +439,11 @@ export function uncook(d, key, slot, n) {
   x.used.filter(s => !isStaple(d, s.name)).forEach(s => addStock(d, s));
   x.cooked = false; x.used = [];
 }
+
+export const ideaNote = o => [
+  o.have.length && 'Hai: ' + o.have.join(', '), o.some.length && 'Ne hai un po\': ' + o.some.join(', '),
+  ...o.swap.map(x => `Al posto di ${x.name}: ${x.with}`), o.miss.length && 'Manca: ' + o.miss.join(', '),
+].filter(Boolean).join('\n');
 
 // ---- Consumabili: condimenti che si usano a occhio ----
 
@@ -439,12 +509,14 @@ export function parseRecipes(text) {
     const after = (s, m) => { const i = s.indexOf(m); return i < 0 ? '' : s.slice(i + m.length).replace(/^:/, ''); };
     const body = after(b, '\nIngredienti');
     return newRecipe({
-      name, meals: MEALS.flatMap((m, i) => field('Pasti').includes(m) ? [i] : []), portions: Math.max(1, int(field('Porzioni')) ?? 1), minutes: int(field('Minuti')),
+      name, meals: KINDS.flatMap((m, i) => field('Pasti').includes(m) || i === 3 && /\bdolc[ei]\b/i.test(field('Pasti')) ? [i] : []), portions: Math.max(1, int(field('Porzioni')) ?? 1), minutes: int(field('Minuti')),
       ingredients: body.split('\nPreparazione')[0].trim(), steps: after(body, '\nPreparazione').trim(),
     });
   }).filter(Boolean);
 }
-export const writeRecipes = l => l.map(r => `# ${r.name}\nPasti: ${r.meals.map(m => MEALS[m]).join(', ')}\nPorzioni: ${r.portions}\nMinuti: ${r.minutes ?? ''}\nIngredienti:\n${r.ingredients}\nPreparazione:\n${r.steps}`).join('\n\n');
+export const writeRecipes = l => l.map(r => `# ${r.name}\nPasti: ${r.meals.map(m => KINDS[m]).join(', ')}\nPorzioni: ${r.portions}\nMinuti: ${r.minutes ?? ''}\nIngredienti:\n${r.ingredients}\nPreparazione:\n${r.steps.replace(/^#+ /gm, '')}`).join('\n\n');
+/** Messaggio per un'altra persona: si legge da solo e si può incollare in Importa. */
+export const shareText = (l, link) => `${l.length === 1 ? 'Una ricetta' : l.length + ' ricette'} da «Menù e spesa».\nPer aggiungerl${l.length === 1 ? 'a' : 'e'}: copia tutto il messaggio e incollalo nell'app, in Ricette → Importa.\nL'app: ${link}\n\n` + writeRecipes(l);
 
 const H_ING = /^\W*ingredienti\b(.*)$/i, H_STEPS = /^\W*(preparazione|procedimento|esecuzione|istruzioni|come si prepara|come preparar\w*)\b[\s:.]*(.*)$/i;
 const PEOPLE = /(\d+)\s*(?:persone|porzioni|pers\b)/i, LOOKS = /^[-•*]?\s*(\d|½|un[oa]?\s).{2,55}$|^.{2,50}\bq\.?\s?b\.?$/i;

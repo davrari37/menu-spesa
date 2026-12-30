@@ -162,6 +162,7 @@ export const AI_REQUEST = `Trascrivi le ricette nelle foto che ti allego.
 - Un ingrediente per riga, con la quantità davanti. Usa g, ml, cucchiai, cucchiaini o il numero di pezzi. Se la quantità manca scrivi q.b.
 - Se due ingredienti sono intercambiabili mettili sulla stessa riga separati da "oppure".
 - Se la ricetta ha più parti (per esempio impasto e ripieno) elenca tutti gli ingredienti di seguito, senza sottotitoli.
+- In "Pasti" scrivi una o più voci fra Colazione, Pranzo, Cena, Dolci.
 - Se porzioni o minuti non sono indicati, lascia vuoto dopo i due punti.
 - Rispondi solo con i blocchi, in questo formato esatto:
 
@@ -175,3 +176,31 @@ Ingredienti:
 sale q.b.
 Preparazione:
 Testo della preparazione.`;
+
+/** Ingredienti che si possono scambiare con un po' di fantasia. Vince la prima riga. */
+export const FAMILIES = [
+  ["pasta", "^(pasta|spaghetti|spaghettoni|penne|fusilli|linguine|rigatoni|farfalle|bucatini|mezze maniche|paccheri|maccheroni|conchiglie|orecchiette|tagliatelle|reginette|ditalini)\\b(?!.*(sfoglia|bris|frolla|pizza|acciugh|mandorl))"],
+  ["salumi", "pancetta|guanciale|speck|prosciutto|bacon|lardo|salame|mortadella|bresaola"],
+  ["formaggi da grattugiare", "parmigian|\\bgrana\\b|pecorino"],
+  ["formaggi che filano", "mozzarell|scamorz|provola|fontina|asiago|emmental|caciotta|stracchino|taleggio|gorgonzola"],
+  ["creme di latte", "\\bpanna\\b|ricotta|mascarpone|spalmabile|robiola|yogurt|besciamella"],
+  ["cipolle", "cipoll[ae]|scalogn|\\bporr[oi]\\b"],
+  ["legumi", "fagioli\\b|\\bceci\\b|lenticchie|piselli|\\bfave\\b|cannellini|borlotti"],
+  ["carni bianche", "pollo|tacchino|coniglio"],
+  ["carne macinata", "macinat|salsicc|hamburger"],
+  ["carni rosse", "manzo|vitello|maiale|lonza|arista"],
+  ["pesce", "merluzzo|orata|branzino|platessa|sogliola|nasello|salmone|trota|pesce spada|persico"],
+  ["verdure a foglia", "spinac|bietol|cavolo nero|cicoria|scarola|rucola"],
+  ["ortaggi", "zucchin|melanzan|peperon[ei]\\b|\\bzucca\\b"],
+  ["pomodoro", "passata|pelati|pomodor|polpa di"],
+  ["cereali", "\\briso\\b|farro|\\borzo\\b|cous|quinoa|bulgur|miglio\\b"],
+  ["frutta secca", "\\bnoci\\b|nocciol|mandorl|pistacch|pinoli|anacard"],
+  ["agrumi", "limon|aranc|\\blime\\b|mandarin"],
+  ["frutta", "\\bmel[ae]\\b|\\bper[ae]\\b|\\bpesc(a|he)\\b|albicocc|banan"],
+  ["frutti di bosco", "fragol|lampon|mirtill|\\bmore\\b"],
+  ["latte", "^latte\\b"],
+  ["pane", "\\bpane\\b|panin|piadin|focaccia|pancarre"],
+  ["cioccolato", "cioccolat|cacao|nutella"],
+];
+/** Preparati che contengono il nome di un altro ingrediente: "farina di ceci" non sostituisce i ceci. */
+export const NOT_SWAP = "^(farina|brodo|semi|olio|dado|crema|pesto|sugo|succo|estratto|aroma|lievito|bevanda|burro|latte di|latte cond)\\b";

@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as L from '../js/logica.js';
+import { THEMES, NEUTRAL, INK } from '../js/temi.js';
 
 const rif = JSON.parse(readFileSync(new URL('riferimento-android.json', import.meta.url)));
 const W = '2026-12-28', V = '2027-01-04', DAY = '2026-12-30';
@@ -14,6 +15,8 @@ const esito = d => Object.fromEntries([W, V].map(k => [k, {
   controlla: L.toCheck(d, k, DAY).map(s => s.name),
   avanzi: L.leftoversFor(d, k, '6-2').map(b => `${b.recipe} ${b.date} ${b.meal} ${b.left}`),
   orfani: sorted(L.leftovers(d, k).orphans),
+  residui: L.residues(d, k).map(r => [r.name, n(r.qty), r.unit, r.buy]),
+  idee: L.suggest(d, k).map(o => [o.recipe.name, n(o.score), L.ideaNote(o)]),
 }]));
 // L'ordine della lista non conta; i numeri possono differire solo per l'arrotondamento.
 const vicini = (a, b, dove) => {
@@ -21,7 +24,7 @@ const vicini = (a, b, dove) => {
   if (a && b && typeof a === 'object') { assert.deepEqual(Object.keys(a), Object.keys(b), dove); for (const k in a) vicini(a[k], b[k], `${dove}.${k}`); return; }
   assert.equal(a, b, dove);
 };
-// Android non riconosce alcune parole con l'accento all'inizio o alla fine: qui reparto e calorie sono migliori e non si confrontano.
+// Le prove Android girano su Java, che a differenza del telefono non riconosce le parole con l'accento all'inizio o alla fine: non si confrontano.
 const ACCENTATE = ['bustina di tè', 'tè', 'tè verde', 'àglio'];
 const senzaStime = (o, nome) => ACCENTATE.includes(nome) ? { ...o, reparto: null, kcal: null } : o;
 const ordina = e => { for (const w of Object.values(e)) { w.spesa.sort((a, b) => a[0] < b[0] ? -1 : 1); w.controlla.sort(); w.avanzi.sort(); } return e; };
@@ -33,8 +36,8 @@ test('ingredienti, reparti, calorie e formati come su Android', () => {
     vicini(a.map(x => x.map(y => [y.name, n(y.qty), y.unit])), r.letta, r.riga);
     if (!i) continue;
     const p = L.packs(d, i.name);
-    vicini(senzaStime({ reparto: L.dep(d, i.name), kcal: L.guessFood(i.name)?.kcal ?? null, consumabile: L.isStaple(d, i.name), testo: L.quantity(i.qty, i.unit, true), formati: p ? [...p.sizes, p.unit] : null }, i.name),
-      senzaStime({ reparto: r.reparto, kcal: r.kcal, consumabile: r.consumabile, testo: r.testo, formati: r.formati }, i.name), r.riga);
+    vicini(senzaStime({ reparto: L.dep(d, i.name), kcal: L.guessFood(i.name)?.kcal ?? null, consumabile: L.isStaple(d, i.name), testo: L.quantity(i.qty, i.unit, true), famiglia: L.family(i.name), formati: p ? [...p.sizes, p.unit] : null }, i.name),
+      senzaStime({ reparto: r.reparto, kcal: r.kcal, consumabile: r.consumabile, testo: r.testo, famiglia: r.famiglia, formati: r.formati }, i.name), r.riga);
   }
 });
 
@@ -45,7 +48,7 @@ test('spesa, avanzi e nutrienti come su Android', () => {
 test('acquisti in dispensa e piatti cucinati come su Android', () => {
   const d = L.readData(rif.presi);
   L.storeBought(d, W, DAY, W);
-  L.cook(d, W, '0-0', 0); L.cook(d, W, '1-1', 0); L.cook(d, W, '3-0', 0);
+  L.cook(d, W, '0-0', 0); L.cook(d, W, '1-1', 0); L.cook(d, W, '3-0', 0); L.cook(d, W, L.OUT, 0); L.useMenu(d, V, d.menus[0].dishes);
   const s = l => [...l].sort((a, b) => (a[0] + a[2] < b[0] + b[2] ? -1 : 1));
   vicini(s(d.pantry.map(x => [x.name, n(x.qty), x.unit])), s(rif.dispensa), 'dispensa');
   vicini(ordina(esito(d)), ordina(rif.dopo), 'dopo');
@@ -57,6 +60,7 @@ test('le ricette scritte si rileggono uguali', () => {
   const a = L.parseRecipes(readFileSync(new URL('ricette-prova.txt', import.meta.url), 'utf8'));
   const senza = l => l.map(({ id, ...r }) => r);
   assert.equal(a.length, 5);
+  assert.equal(L.shareText(a, 'https://davrari37.github.io/menu-spesa/'), rif.messaggio);
   assert.deepEqual(senza(L.parseRecipes(L.writeRecipes(a))), senza(a));
 });
 
@@ -67,4 +71,45 @@ test('i dati di una versione più recente non si aprono, quelli vecchi si aggior
   assert.equal(L.dishes(d, W, '0-0')[0].whole, true);
   assert.equal(d.pantry.length, 0);
   assert.equal(L.staple(d, 'sale').state, 0);
+});
+
+test('idee con quello che avanza', () => {
+  const R = (id, ingredients, portions = 1) => ({ id, name: id, portions, ingredients });
+  const d = L.settle(L.readData({ version: 3, pantry: [{ name: 'guanciale', qty: 150, unit: 'g' }, { name: 'uova', qty: 3, unit: '' }, { name: 'riso', qty: 200, unit: 'g' }, { name: 'ceci' }], recipes: [
+    R('Amatriciana', '100 g pasta\n50 g pancetta\n200 g passata\nsale q.b.'), R('Frittata', '4 uova\npepe q.b.'), R('Risotto', '200 g riso\n1 cipolla'), R('Arrosto', '1 kg vitello'), R('Farinata', '300 g farina di ceci'), R('Solo sale', 'sale q.b.'),
+  ], weeks: { [W]: { dishes: { '0-0': [{ recipe: 'Risotto' }] } }, [V]: { dishes: { '1-1': [{ recipe: 'Amatriciana' }] } } } }), DAY);
+  // Il riso è tutto impegnato dal menù; pasta e passata si comprano la settimana dopo.
+  assert.deepEqual(L.residues(d, W).map(s => s.name), ['guanciale', 'uova', 'ceci']);
+  const l = L.suggest(d, W);
+  assert.deepEqual(l.map(o => o.recipe.name), ['Frittata', 'Amatriciana']);
+  assert.deepEqual([l[0].some, l[1].swap, l[1].miss], [['uova'], [{ name: 'pancetta', with: 'guanciale' }], ['pasta', 'passata']]);
+  // Nella settimana in cui si compra, l'avanzo delle confezioni conta.
+  assert.deepEqual(L.residues(d, V).filter(s => s.buy).map(s => [s.name, s.qty]), [['pasta', 400], ['passata', 500]]);
+  assert.equal(L.suggest(d, V)[0].recipe.name, 'Amatriciana');
+});
+
+test('ricette fuori dal menù, menù salvati e dolci', () => {
+  const d = L.settle(L.readData({ version: 2, recipes: [{ id: 't', name: 'Torta', meals: [3], portions: 8, ingredients: '300 g farina\n3 uova' }, { id: 'p', name: 'Pane', portions: 2, ingredients: '1 kg pane' }] }), DAY);
+  assert.equal(d.version, L.SCHEMA);
+  L.addDish(d, W, L.OUT, { recipe: 't', portions: 8 }); L.addDish(d, W, '0-1', { recipe: 'p', cooked: true });
+  assert.deepEqual(L.shopping(d, W, W).map(i => [i.name, i.qty]), [['farina', 300], ['uova', 3]]);
+  assert.equal(L.dayNutrients(d, W, 0).kcal > 0, true);
+  L.saveMenu(d, 'Ufficio', W);
+  assert.deepEqual(Object.keys(d.menus[0].dishes), ['0-1']); assert.equal(d.menus[0].dishes['0-1'][0].cooked, false);
+  L.addDish(d, V, L.OUT, { recipe: 't' }); L.addDish(d, V, '3-1', { text: 'Pizza' }); L.useMenu(d, V, d.menus[0].dishes);
+  assert.deepEqual(Object.keys(d.weeks[V].dishes).sort(), ['0-1', 'x']);
+  L.cook(d, W, L.OUT, 0); assert.equal(L.shopping(d, W, W).length, 0);
+  L.deleteRecipe(d, 'p'); assert.deepEqual(d.menus[0].dishes, {});
+  const [t] = L.parseRecipes(L.shareText([d.recipes[0]], 'https://esempio.it/'));
+  assert.deepEqual([t.name, t.meals, t.portions, t.ingredients], ['Torta', [3], 8, '300 g farina\n3 uova']);
+  assert.deepEqual(L.parseRecipes('# Crostata\nPasti: Dolce\nIngredienti:\n1 uovo')[0].meals, [3]);
+});
+
+test('i colori si leggono bene in tutti i temi', () => {
+  const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+  const k = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+  for (const [id, t] of Object.entries(THEMES)) for (const m of ['light', 'dark']) {
+    const c = t[m], n = NEUTRAL[m];
+    for (const [a, b] of [['#ffffff', c.top], [c.accent, c.top], [INK, c.accent], [c.on, c.act], [c.act, n.bg], [c.act, n.box], [n.soft, n.bg], [n.soft, n.box]]) assert.ok(k(a, b) >= 4.5, `${id} ${m}: ${a} su ${b} = ${k(a, b).toFixed(2)}`);
+  }
 });

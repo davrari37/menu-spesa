@@ -1,8 +1,10 @@
 // Schermate dell'app. Le regole (spesa, avanzi, calorie…) stanno in logica.js.
 import * as L from './logica.js';
 import { DEPS, AI_REQUEST } from './tabelle.js';
+import { THEMES, INK } from './temi.js';
 
-const { MEALS, DAYS, SHIFTS, STATES, cap, quantity } = L;
+const LINK = 'https://davrari37.github.io/menu-spesa/';
+const { MEALS, KINDS, OUT, DAYS, SHIFTS, STATES, cap, quantity } = L;
 const $ = q => document.querySelector(q);
 const E = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const low = s => s.toLowerCase();
@@ -33,6 +35,18 @@ function open() {
 }
 open();
 if (!info.start) { info.start = L.today(); store(INFO, info); }
+
+// ---- Aspetto: è una preferenza di questo telefono, non fa parte dei dati ----
+
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+function paint() {
+  const dark = info.mode ? info.mode === 'scuro' : systemDark.matches, t = (THEMES[info.color] || THEMES.vino)[dark ? 'dark' : 'light'], root = document.documentElement;
+  root.dataset.mode = dark ? 'dark' : 'light';
+  for (const [k, v] of Object.entries({ top: t.top, red: t.act, on: t.on, lemon: t.accent, dot: dark ? t.accent : t.top, 'on-lemon': INK, 'dot-on': THEMES[info.color]?.light.top || THEMES.vino.light.top })) root.style.setProperty('--' + k, v);
+  $('meta[name=theme-color]').content = t.top;
+}
+systemDark.addEventListener('change', paint);
+paint();
 navigator.storage?.persist?.().catch(() => {});
 
 /** Ogni modifica passa di qui: salva, ridisegna e, se c'è un messaggio, permette di annullare. */
@@ -58,7 +72,7 @@ function hush() { toast = null; $('#toast').innerHTML = ''; }
 // ---- Navigazione: ogni schermata è un indirizzo dopo #, così funziona anche il gesto "indietro" ----
 
 const TABS = ['menu', 'ricette', 'spesa', 'dispensa'];
-let tab = 'menu', offset = 0, month = false, weekday = L.weekday(L.today()), filter = '', staples = false;
+let tab = 'menu', kind = '', offset = 0, month = false, weekday = L.weekday(L.today()), filter = '', staples = false;
 let states = [], scrolls = [];
 const level = () => history.state?.n || 0;
 const parts = () => location.hash.replace(/^#\/?/, '').split('/').map(x => { try { return decodeURIComponent(x); } catch { return ''; } });
@@ -89,7 +103,7 @@ addEventListener('popstate', () => { states.length = Math.min(states.length, lev
 const ICONS = {
   back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', close: 'M6 6l12 12M18 6L6 18', add: 'M12 5v14M5 12h14', more: 'M12 5v.01M12 12v.01M12 19v.01',
   share: 'M12 3v12M8 7l4-4 4 4M5 12v8h14v-8', menu: 'M4 6h16v14H4zM4 11h16M8 3v4M16 3v4', ricette: 'M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14',
-  spesa: 'M3 9h18l-2 11H5zM8 9l3-6M16 9l-3-6', dispensa: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6',
+  settings: 'M4 7h9M19 7h1M4 17h1M11 17h9M13 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5 17a3 3 0 1 0 6 0a3 3 0 1 0-6 0', spesa: 'M3 9h18l-2 11H5zM8 9l3-6M16 9l-3-6', dispensa: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6',
 };
 const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
 const attrs = (a, v, x = '') => `data-a="${a}"${v === undefined ? '' : ` data-v="${E(v)}"`} ${x}`;
@@ -114,7 +128,7 @@ const nav = () => `<nav aria-label="Sezioni">${[['menu', 'Menù'], ['ricette', '
 const kcal = n => `≈ ${Math.round(n.kcal).toLocaleString('it-IT', { useGrouping: 'always' })} kcal`;
 const macros = n => `proteine ${Math.round(n.protein)} g · carboidrati ${Math.round(n.carbs)} g · grassi ${Math.round(n.fat)} g`;
 const dishTitle = x => x.text || L.recipe(data, x.recipe)?.name || '';
-const about = r => [r.meals.map(m => MEALS[m]).join(', '), r.minutes ? r.minutes + ' min' : ''].filter(Boolean).join(' · ');
+const about = r => [r.meals.map(m => KINDS[m]).join(', '), r.minutes ? r.minutes + ' min' : ''].filter(Boolean).join(' · ');
 const matches = (r, q) => low(r.name + ' ' + r.ingredients).includes(low((q || '').trim()));
 const recipeItem = (r, a) => `<li><button type="button" class="item" ${attrs(a, r.id)}>${E(r.name)}<span>${E(about(r))}</span></button></li>`;
 
@@ -135,17 +149,18 @@ function notices() {
 
 // ---- Menù ----
 
-const canon = o => JSON.stringify(Object.entries(L.fresh(o)).sort(([a], [b]) => a < b ? -1 : 1));
+const canon = o => JSON.stringify(Object.entries(L.fresh(L.planned(o))).sort(([a], [b]) => a < b ? -1 : 1));
 function shiftBar(key) {
   const w = L.week(data, key), prev = L.week(data, L.addDays(key, -7)), t = data.templates[w.shift] || {}, name = low(SHIFTS[w.shift]);
-  const empty = !Object.keys(w.dishes).length;
+  const empty = !Object.keys(L.planned(w.dishes)).length, shifts = info.shifts !== false;
   let more = '';
   if (empty) {
-    if (Object.keys(t).length) more += btn(`Usa il menù tipo del ${name}`, 'template', undefined, 'go');
-    if (Object.keys(prev.dishes).length) more += btn('Copia la settimana precedente', 'copyWeek');
+    if (shifts && Object.keys(t).length) more += btn(`Usa il menù tipo del ${name}`, 'template', undefined, 'go');
+    if (data.menus.length) more += btn('Usa un menù salvato', 'go', 'menu-salvati', 'go');
+    if (Object.keys(L.planned(prev.dishes)).length) more += btn('Copia la settimana precedente', 'copyWeek');
     if (!data.recipes.length) more += soft('Per cominciare, scrivi qualche piatto nella sezione Ricette.');
-  } else if (w.shift) more = canon(t) === canon(w.dishes) ? soft(`Questo è il menù tipo del ${name}.`) : btn(`Salva come menù tipo del ${name}`, 'saveTemplate', undefined, 'txt');
-  return `<div class="row">${[1, 2].map(s => chip(SHIFTS[s], w.shift === s, 'shift', s)).join('')}</div>${more ? `<div class="row">${more}</div>` : ''}`;
+  } else if (shifts && w.shift) more = canon(t) === canon(w.dishes) ? soft(`Questo è il menù tipo del ${name}.`) : btn(`Salva come menù tipo del ${name}`, 'saveTemplate', undefined, 'txt');
+  return `<div class="row">${shifts ? [1, 2].map(s => chip(SHIFTS[s], w.shift === s, 'shift', s)).join('') : ''}${btn('Menù salvati', 'go', 'menu-salvati', 'txt pad')}</div>${more ? `<div class="row">${more}</div>` : ''}`;
 }
 function dishNote(x, key, slot, i) {
   const r = L.recipe(data, x.recipe);
@@ -157,14 +172,20 @@ function dishNote(x, key, slot, i) {
     more > 0 && (more === 1 ? 'ne avanza 1' : 'ne avanzano ' + more), n.kcal > 0 && kcal(n), x.cooked && 'cucinato ✓',
   ].filter(Boolean).join(' · ');
 }
+const dishRow = (x, i, key, slot, where) => {
+  const t = dishTitle(x), v = `${key}/${slot}/${i}`;
+  return `<div class="dish"><button type="button" class="item" ${attrs('dish', v)}>${E(t)}<span>${E(slot === OUT ? outNote(x) : dishNote(x, key, slot, i))}</span></button>${ic('close', `Togli ${t} da ${where}`, 'removeDish', v)}</div>`;
+};
+const outNote = x => [count(x.portions, 'porzione', 'porzioni'), ...L.parseLines(L.recipe(data, x.recipe)?.ingredients || '').filter(a => a.length > 1).map(a => 'con ' + L.pick(a, x.choices).name), x.cooked && 'cucinato ✓'].filter(Boolean).join(' · ');
+function outBlock(key) {
+  const l = L.dishes(data, key, OUT);
+  return `<section><h2>Fuori dal menù</h2>${soft('Dolci e altre ricette da comprare e cucinare questa settimana, senza un pasto preciso.')}${l.map((x, i) => dishRow(x, i, key, OUT, 'fuori dal menù')).join('')}<div>${btn('Aggiungi una ricetta', 'pick', `${key}/${OUT}`)}</div></section>`;
+}
 function dayBlock(key, d) {
   const date = L.addDays(key, d), now = date === L.today(), n = L.dayNutrients(data, key, d);
   return `<section class="day ${now ? 'now' : ''}"><h2><span>${DAYS[d]}</span> <small>${L.showDate(date, { day: 'numeric', month: 'long' })}${now ? ', oggi' : ''}</small></h2>
     ${n.kcal > 0 ? `<p class="soft small">${kcal(n)}${n.missing.length ? ', stima parziale' : ''}<br>${macros(n)}</p>` : ''}
-    ${MEALS.map((m, j) => `<div class="meal"><h3>${m}</h3><div>${L.dishes(data, key, `${d}-${j}`).map((x, i) => {
-      const t = dishTitle(x), v = `${key}/${d}-${j}/${i}`;
-      return `<div class="dish"><button type="button" class="item" ${attrs('dish', v)}>${E(t)}<span>${E(dishNote(x, key, `${d}-${j}`, i))}</span></button>${ic('close', `Togli ${t} da ${m}, ${DAYS[d]}`, 'removeDish', v)}</div>`;
-    }).join('')}</div>${ic('add', `Aggiungi a ${m}, ${DAYS[d]}`, 'pick', `${key}/${d}-${j}`, 'red')}</div>`).join('')}</section>`;
+    ${MEALS.map((m, j) => `<div class="meal"><h3>${m}</h3><div>${L.dishes(data, key, `${d}-${j}`).map((x, i) => dishRow(x, i, key, `${d}-${j}`, `${m}, ${DAYS[d]}`)).join('')}</div>${ic('add', `Aggiungi a ${m}, ${DAYS[d]}`, 'pick', `${key}/${d}-${j}`, 'red')}</div>`).join('')}</section>`;
 }
 function monthGrid(day) {
   const m = day.slice(0, 7), rows = [];
@@ -180,16 +201,24 @@ function monthGrid(day) {
 function menuView() {
   const key = weekKey(), day = L.addDays(key, weekday);
   const bar = month ? `<div class="week">${ic('back', 'Mese precedente', 'month', -1)}<p>${cap(L.showDate(day, { month: 'long', year: 'numeric' }))}</p>${ic('next', 'Mese successivo', 'month', 1)}</div>` : weekBar();
-  return header('Menù', btn(month ? 'Vedi settimana' : 'Vedi calendario', 'calendar'), bar) + `<main>${notices()}${month ? monthGrid(day) : ''}${shiftBar(key)}${month ? dayBlock(key, weekday) : DAYS.map((_, d) => dayBlock(key, d)).join('')}</main>`;
+  return header('Menù', btn(month ? 'Vedi settimana' : 'Vedi calendario', 'calendar') + ic('settings', 'Impostazioni', 'go', 'impostazioni'), bar) + `<main>${notices()}${month ? monthGrid(day) : ''}${shiftBar(key)}${month ? dayBlock(key, weekday) : DAYS.map((_, d) => dayBlock(key, d)).join('')}${outBlock(key)}</main>`;
 }
 
+const ideaItem = (o, a) => `<li><button type="button" class="item" ${attrs(a, o.recipe.id)}>${E(o.recipe.name)}<span class="pre">${E(L.ideaNote(o))}</span></button></li>`;
 function pickView([, key, slot]) {
-  const [d, m] = slot.split('-').map(Number), q = st().q || '';
+  const out = slot === OUT, [d, m] = out ? [0, 3] : slot.split('-').map(Number), q = st().q || '', ideas = st().ideas;
   const found = data.recipes.filter(r => matches(r, q)).sort((a, b) => b.meals.includes(m) - a.meals.includes(m) || byName(a, b));
-  const rest = L.leftoversFor(data, key, slot).filter(b => found.some(r => r.id === b.recipe));
-  return sub(`${MEALS[m]} di ${low(DAYS[d])}`) + `<main>${field('Cerca, o scrivi «pizza fuori»', 'q', q, 'data-i="q" type="search" enterkeyhint="search"')}${live('found', `<ul>${
+  const list = ideas ? L.suggest(data).filter(o => matches(o.recipe, q)) : [];
+  const rest = out ? [] : L.leftoversFor(data, key, slot).filter(b => found.some(r => r.id === b.recipe));
+  return sub(out ? 'Aggiungi una ricetta' : `${MEALS[m]} di ${low(DAYS[d])}`) + `<main>${field(out ? 'Cerca' : 'Cerca, o scrivi «pizza fuori»', 'q', q, 'data-i="q" type="search" enterkeyhint="search"')}${data.recipes.length ? `<div class="row">${chip('Con quello che ho', ideas, 'ideas')}</div>` : ''}${live('found', `<ul>${
     rest.map((b, i) => `<li class="rest"><button type="button" class="item" ${attrs('putRest', i)}>Avanzi: ${E(L.recipe(data, b.recipe).name)}<span>${count(b.left, 'porzione', 'porzioni')}, ${low(MEALS[b.meal])} di ${low(DAYS[L.weekday(b.date)])} ${+b.date.slice(8)}</span></button></li>`).join('')
-  }${found.map(r => recipeItem(r, 'put')).join('')}${q.trim() ? `<li><button type="button" class="item" ${attrs('putText')}>Scrivi solo «${E(q.trim())}»<span>Senza ricetta: non entra nella spesa</span></button></li>` : ''}</ul>${!found.length && !q.trim() ? soft('Non hai ancora ricette. Puoi comunque scrivere il nome di un piatto qui sopra.') : ''}`, 'class="wide"')}</main>`;
+  }${ideas ? list.map(o => ideaItem(o, 'put')).join('') : found.map(r => recipeItem(r, 'put')).join('')}${q.trim() && !out ? `<li><button type="button" class="item" ${attrs('putText')}>Scrivi solo «${E(q.trim())}»<span>Senza ricetta: non entra nella spesa</span></button></li>` : ''}</ul>${
+    ideas && !list.length ? soft('Con quello che resta in casa non trovo ricette.') : !found.length && !q.trim() ? soft(out ? 'Non hai ancora ricette.' : 'Non hai ancora ricette. Puoi comunque scrivere il nome di un piatto qui sopra.') : ''}`, 'class="wide"')}</main>`;
+}
+function ideasView() {
+  const free = L.residues(data), l = L.suggest(data), show = b => free.filter(s => s.buy === b).map(s => s.name + (s.qty === null ? '' : ' ' + quantity(s.qty, s.unit))).join(', ');
+  return sub('Cosa cucino?') + `<main>${free.length ? `<div class="box wide"><h2>Quello che ti avanza</h2>${show(false) ? `<p><b>In dispensa:</b> ${E(show(false))}</p>` : ''}${show(true) ? `<p><b>Dalle confezioni di questa settimana:</b> ${E(show(true))}</p>` : ''}<p class="soft small">Ho già tolto quello che serve per il menù.</p></div>` : ''}
+    ${l.length ? `<ul>${l.map(o => ideaItem(o, 'recipe')).join('')}</ul>${soft('Le sostituzioni sono solo uno spunto: decidi tu se ci stanno.')}` : soft(free.length ? 'Nessuna delle tue ricette usa quello che ti avanza.' : 'Non ti avanza niente: scrivi quello che hai in casa nella Dispensa, oppure metti la spesa in dispensa quando torni.')}</main>`;
 }
 
 const spare = n => n > 0 ? soft(n === 1 ? 'Ne avanza 1 porzione: la trovi fra gli avanzi quando scegli i pasti successivi.' : `Ne avanzano ${n} porzioni: le trovi fra gli avanzi quando scegli i pasti successivi.`) : '';
@@ -211,36 +240,42 @@ const current = () => { const [, key, slot, i] = parts(); return { key, slot, i:
 function dishView() {
   const { key, slot, i, dish: x } = current();
   if (!x) return null;
-  const r = L.recipe(data, x.recipe), [d, m] = slot.split('-').map(Number);
+  const r = L.recipe(data, x.recipe), out = slot === OUT, [d, m] = slot.split('-').map(Number);
   let body = '';
   if (r) {
-    const cooked = L.cookedPortions(x, r), eat = `<section><h2>Quanto ne mangi</h2>${stepper(x.portions, x.cooked ? cooked : 99)}</section>`;
+    const cooked = L.cookedPortions(x, r), eat = `<section><h2>${out ? 'Quante porzioni' : 'Quanto ne mangi'}</h2>${stepper(x.portions, x.cooked ? cooked : 99)}</section>`;
     if (x.leftover) body = soft(L.isOrphan(data, key, slot, i) ? 'Nel menù non restano abbastanza avanzi di questo piatto: cucinalo intero in un pasto precedente, oppure riduci le porzioni.' : 'Sono avanzi: contano per le calorie, non per la spesa.') + eat;
     else if (x.cooked) body = soft('Cucinato: gli ingredienti sono stati tolti dalla dispensa.') + btn('Non l\'ho cucinato', 'uncook') + (cooked > 1 && x.whole ? eat + spare(cooked - x.portions) : '');
     else {
       const all = L.cookedPortions({ ...x, whole: true }, r);
-      body = btn('L\'ho cucinato', 'cook', undefined, 'go') + eat + (r.portions > 1 ? `<section><h2>Quanto ne cucini</h2><div class="chips wrap">${
+      body = btn('L\'ho cucinato', 'cook', undefined, 'go') + eat + (r.portions > 1 && !out ? `<section><h2>Quanto ne cucini</h2><div class="chips wrap">${
         chip(all === r.portions ? `Tutta la ricetta, per ${all}` : `${all / r.portions} volte la ricetta, per ${all}`, x.whole, 'whole', 1)}${chip(x.portions === 1 ? 'Solo 1 porzione' : `Solo ${x.portions} porzioni`, !x.whole, 'whole', '')}</div>${spare(cooked - x.portions)}</section>` : '')
         + L.parseLines(r.ingredients).filter(a => a.length > 1).map(a => `<section><h2>Scegli tra</h2><div class="chips wrap">${a.map(o => chip(cap(o.name), L.pick(a, x.choices) === o, 'choose', JSON.stringify([a.map(y => y.name), o.name]))).join('')}</div></section>`).join('');
     }
     body += (x.leftover ? '' : ingredients(r, cooked, x.choices)) + nutrition(r, x.choices) + steps(r);
   }
-  return sub(dishTitle(x), '', `<p>${MEALS[m]} di ${low(DAYS[d])}</p>`) + `<main>${body}<div class="row">${btn('Togli dal menù', 'dropDish')}${r ? btn('Modifica ricetta', 'go', 'modifica/' + r.id, 'txt') : ''}</div></main>`;
+  return sub(dishTitle(x), '', `<p>${out ? 'Fuori dal menù' : `${MEALS[m]} di ${low(DAYS[d])}`}</p>`) + `<main>${body}<div class="row">${btn(out ? 'Togli dalla spesa' : 'Togli dal menù', 'dropDish')}${r ? btn('Modifica ricetta', 'go', 'modifica/' + r.id, 'txt') : ''}</div></main>`;
 }
 
 // ---- Ricette ----
 
 function recipesView() {
-  const q = st().q || '', found = data.recipes.filter(r => matches(r, q)).sort(byName);
-  return header('Ricettario', btn('Importa', 'go', 'importa') + btn('Copia', 'go', 'copia')) + `<main>${notices()}${btn('Nuova ricetta', 'go', 'nuova', 'go')}${data.recipes.length
-    ? field('Cerca per nome o ingrediente', 'q', q, 'data-i="q" type="search" enterkeyhint="search"') + live('found', found.length ? `<ul>${found.map(r => recipeItem(r, 'recipe')).join('')}</ul>` : soft('Nessuna ricetta trovata.'), 'class="wide"')
-    : `<section><h2>Il ricettario è vuoto</h2>${soft('Comincia da un piatto che fai spesso: bastano il nome e gli ingredienti.')}${soft('Con «Importa» le prendi da una foto o da un testo copiato.')}</section>`}</main>`;
+  const q = st().q || '', found = data.recipes.filter(r => matches(r, q) && (kind === '' || r.meals.includes(+kind))).sort(byName), any = data.recipes.length;
+  return header('Ricettario', btn('Importa', 'go', 'importa') + btn('Copia', 'go', 'copia')) + `<main>${notices()}<div class="row">${btn('Nuova ricetta', 'go', 'nuova', 'go')}${any ? btn('Cosa cucino?', 'go', 'idee') + btn('Condividi', 'go', 'condividi') : ''}</div>${any
+    ? `<div class="chips" role="group" aria-label="Categorie">${chip('Tutte', kind === '', 'kind', '')}${KINDS.map((k, i) => chip(k, kind === String(i), 'kind', i)).join('')}</div>${field('Cerca per nome o ingrediente', 'q', q, 'data-i="q" type="search" enterkeyhint="search"')}` + live('found', found.length ? `<ul>${found.map(r => recipeItem(r, 'recipe')).join('')}</ul>` : soft(kind && !q ? `Nessuna ricetta in «${KINDS[kind]}». La categoria si sceglie modificando la ricetta.` : 'Nessuna ricetta trovata.'), 'class="wide"')
+    : `<section><h2>Il ricettario è vuoto</h2>${soft('Comincia da un piatto che fai spesso: bastano il nome e gli ingredienti.')}${soft('Con «Importa» le prendi da una foto, da un testo copiato o dal messaggio di un amico.')}</section>`}</main>`;
+}
+function shareView() {
+  const on = st().sel ||= [], l = [...data.recipes].sort(byName);
+  return sub('Condividi ricette') + `<main>${soft('Scegli le ricette da mandare. Chi le riceve copia il messaggio e lo incolla nella sua app, in Ricette → Importa: funziona fra iPhone e Android.')}
+    <div class="row">${btn(on.length ? `Condividi ${count(on.length, 'ricetta', 'ricette')}` : 'Condividi', 'sendRecipes', undefined, 'go', on.length ? '' : 'disabled')}${btn(on.length === l.length ? 'Nessuna' : 'Tutte', 'selectAll', undefined, 'txt')}</div>
+    <ul>${l.map(r => `<li class="buy"><label><input type="checkbox" id="s-${E(r.id)}" data-c="select" data-v="${E(r.id)}" ${on.includes(r.id) ? 'checked' : ''}><em>${E(r.name)}</em></label></li>`).join('')}</ul></main>`;
 }
 function recipeView([, id]) {
   const r = L.recipe(data, id);
   if (!r) return null;
   const n = st().portions ||= r.portions;
-  return sub(r.name) + `<main>${about(r) ? soft(about(r)) : ''}${stepper(n)}${ingredients(r, n)}${nutrition(r)}${steps(r)}<div class="row">${btn('Modifica', 'go', 'modifica/' + id, 'go')}${btn('Elimina', 'deleteRecipe', id, 'txt')}</div></main>`;
+  return sub(r.name) + `<main>${about(r) ? soft(about(r)) : ''}${stepper(n)}${ingredients(r, n)}${nutrition(r)}${steps(r)}<div class="row">${btn('Aggiungi alla spesa', 'shopRecipe', id, 'go')}${btn('Condividi', 'sendOne', id)}${btn('Modifica', 'go', 'modifica/' + id)}${btn('Elimina', 'deleteRecipe', id, 'txt')}</div></main>`;
 }
 
 /** Quello che si scrive in una ricetta resta come bozza finché non si salva o si scarta. */
@@ -267,7 +302,7 @@ function editView([, id]) {
   return sub(id ? 'Modifica ricetta' : 'Nuova ricetta', live('save', btn('Salva', 'saveRecipe', undefined, '', f.name.trim() ? '' : 'disabled'))) + `<main>
     ${s.resumed ? `<div class="box wide"><p>Ho ripreso quello che avevi scritto senza salvare.</p>${btn(id ? 'Scarta le modifiche' : 'Ricomincia da vuota', 'dropDraft', undefined, 'txt')}</div>` : ''}
     ${field('Nome', 'f-name', f.name, 'data-f="name" autocapitalize="sentences"')}
-    <div class="chips wrap" role="group" aria-label="Quando la mangi">${MEALS.map((m, i) => chip(m, f.meals.includes(i), 'meal', i)).join('')}</div>
+    <div class="chips wrap" role="group" aria-label="Categorie">${KINDS.map((m, i) => chip(m, f.meals.includes(i), 'meal', i)).join('')}</div>
     <div class="two wide">${field('Porzioni', 'f-portions', f.portions, 'data-f="portions" inputmode="numeric" maxlength="2"')}${field('Minuti', 'f-minutes', f.minutes, 'data-f="minutes" inputmode="numeric" maxlength="3"')}</div>
     <label class="f">Ingredienti, uno per riga<textarea id="f-ingredients" data-f="ingredients" rows="6" placeholder="300 g pollo oppure 4 uova&#10;2 zucchine&#10;sale q.b.">${E(f.ingredients)}</textarea></label>
     <p class="soft small">Scrivi «oppure» tra due ingredienti intercambiabili.</p>
@@ -282,7 +317,7 @@ function importView() {
     : btn('Controlla e salva', 'checkText', undefined, 'go', text.trim() ? '' : 'disabled');
   return sub('Importa una ricetta') + `<main>
     <section><h2>Da una foto</h2><ol><li>Copia la richiesta.</li><li>Incollala in Claude o ChatGPT insieme alle foto: anche più ricette per pagina, o una ricetta su più pagine.</li><li>Copia la risposta e incollala qui sotto.</li></ol><div>${btn('Copia la richiesta', 'copyRequest', undefined, 'go')}</div></section><hr>
-    <section><h2>Da un sito o da un testo</h2>${soft('Copia nome, ingredienti e preparazione dalla pagina e incollali qui.')}
+    <section><h2>Da un amico, da un sito o da un testo</h2>${soft('Incolla qui il messaggio con le ricette, oppure nome, ingredienti e preparazione copiati da una pagina.')}<div>${btn('Incolla', 'paste')}</div>
     <label class="f">Testo incollato<textarea id="text" data-i="text" rows="7">${E(text)}</textarea></label>${live('ready', result, 'class="wide"')}</section></main>`;
 }
 
@@ -311,13 +346,14 @@ function lineRow(key, x) {
 }
 function shoppingView() {
   const key = weekKey(), { home, lines } = shoppingLines(key), checks = L.toCheck(data, key), groups = groupsOf(lines), done = lines.filter(x => x.done).length;
-  const shown = groups.some(g => g[0] === filter) ? filter : '', left = l => l.filter(x => !x.done).length, s = st(), text = s.extra || '';
+  const shown = groups.some(g => g[0] === filter) ? filter : '', left = l => l.filter(x => !x.done).length, s = st(), text = s.extra || '', outs = L.dishes(data, key, OUT).map((x, i) => [x, i]).filter(([x]) => !x.cooked);
   return header('Lista della spesa', done < lines.length ? ic('share', 'Condividi la lista', 'share') : '', weekBar() + (lines.length ? `<progress value="${done}" max="${lines.length}" aria-hidden="true"></progress><p>${done} di ${lines.length} nel carrello</p>` : '')) + `<main>
     ${checks.length ? `<div class="box wide"><h2>Da controllare</h2><p class="soft">Servono per il menù: ce n'è ancora?</p>${checks.map(c => `<div class="line ask wide"><span><b>${E(cap(c.name))}</b><br><span class="soft small">${L.boughtText(c)}</span></span>${btn('Ce n\'è', 'have', c.name, '', `aria-label="Ce n'è: ${E(c.name)}"`)}${btn('Aggiungi', 'need', c.name, '', `aria-label="Aggiungi alla spesa: ${E(c.name)}"`)}</div>`).join('')}${checks.length > 1 ? btn('Ce li ho tutti', 'haveAll') : ''}</div>` : ''}
     ${groups.length ? `<div class="chips" role="group" aria-label="Reparti">${chip(`Tutti ${lines.length - done}`, !shown, 'filter', '')}${groups.map(([d, l]) => chip(`${d} ${left(l) || '✓'}`, shown === d, 'filter', d)).join('')}</div>`
       : soft(home.length || checks.length ? 'Hai già in casa tutto quello che serve per questa settimana.' : 'Scegli le ricette nel menù di questa settimana e gli ingredienti compariranno qui.')}
     ${lines.some(x => x.done && !x.extra) ? btn('Metti in dispensa quello che ho preso', 'storeBought', undefined, 'go') : ''}
     ${groups.filter(([d]) => !shown || d === shown).map(([d, l]) => `<section class="dep"><h2>${d}<small>${left(l) ? left(l) + ' da prendere' : 'completo'}</small></h2><ul>${l.map(x => lineRow(key, x)).join('')}</ul></section>`).join('')}
+    ${shown ? '' : `<section><h2>Ricette fuori dal menù</h2>${outs.map(([x, i]) => dishRow(x, i, key, OUT, 'spesa')).join('')}${outs.length ? '' : soft('Per esempio un dolce: gli ingredienti entrano in questa lista.')}<div class="row">${btn('Aggiungi una ricetta', 'pick', `${key}/${OUT}`)}${data.recipes.length ? btn('Cosa cucino con quello che avanza?', 'go', 'idee', 'txt') : ''}</div></section>`}
     ${home.length && !shown ? `<section><h2>Già in casa</h2><ul>${home.map(i => `<li class="line soft"><span>${E(cap(i.name))}</span><span>${E(i.home.replace('in casa: ', ''))}</span></li>`).join('')}</ul></section>` : ''}
     <form data-s="addExtra"><h2>Aggiungi altro</h2>${field('Per esempio detersivo piatti', 'extra', text, 'data-i="extra" enterkeyhint="done" autocapitalize="sentences"')}${live('extraGo', `<div class="row">${text.trim() ? depSelect('extraDep', s.dep || L.dep(data, text), text, 'extraDep') : ''}<button class="go" ${text.trim() ? '' : 'disabled'}>Aggiungi</button></div>`)}</form>
     ${data.extras.some(e => e.done) ? btn('Togli gli articoli a mano già presi', 'clearExtras', undefined, 'txt') : ''}</main>`;
@@ -351,7 +387,7 @@ function pantryView() {
     }).join('')}</ul>` : soft('Qui compariranno da soli sale, olio e spezie delle tue ricette.');
   } else body = data.pantry.length ? DEPS.map(d => [d, data.pantry.map((s, n) => ({ ...s, n })).filter(s => L.dep(data, s.name) === d).sort(byName)]).filter(g => g[1].length).map(([d, l]) => `<section class="dep"><h2>${d}</h2><ul>${l.map(s => `<li class="buy"><button type="button" class="item line" ${attrs('go', 'scorta/' + s.n)}><b>${E(cap(s.name))}</b><b>${stockText(s)}</b></button>${ic('close', 'Togli ' + s.name, 'dropStock', s.n)}</li>`).join('')}</ul></section>`).join('')
     : soft('La dispensa è vuota. Puoi scrivere qui le scorte, oppure lasciarla riempire da sola: nella Spesa, quando hai finito, tocca «Metti in dispensa».');
-  return header('Dispensa', '', `<p>${staples ? 'Condimenti e spezie: segna quando stanno finendo' : 'Quello che hai in casa non finisce nella spesa'}</p>`) + `<main><div class="row">${chip('Scorte', !staples, 'staples', '')}${chip('Consumabili', staples, 'staples', 1)}</div>${add}${body}</main>`;
+  return header('Dispensa', '', `<p>${staples ? 'Condimenti e spezie: segna quando stanno finendo' : 'Quello che hai in casa non finisce nella spesa'}</p>`) + `<main><div class="row">${chip('Scorte', !staples, 'staples', '')}${chip('Consumabili', staples, 'staples', 1)}</div>${add}${!staples && data.recipes.length ? btn('Cosa cucino con quello che ho?', 'go', 'idee') : ''}${body}</main>`;
 }
 function stockView([, n]) {
   const s = data.pantry[n];
@@ -368,6 +404,31 @@ function foodView([, name]) {
   const s = st();
   if (!s.values) { const f = L.food(data, name) || {}; s.values = Object.fromEntries(VALUES.map(([k]) => [k, f[k] == null ? '' : String(f[k]).replace('.', ',')])); }
   return sub(cap(name)) + `<main><form data-s="food"><p>Valori per 100 g, come in etichetta</p>${VALUES.map(([k, t]) => field(t, 'v-' + k, s.values[k], `data-n="${k}" inputmode="decimal" maxlength="6"`)).join('')}${s.bad === 'food' ? '<p class="err">Controlla i numeri: le calorie servono sempre.</p>' : ''}<div><button class="go">Salva</button></div></form>${name in data.foods ? btn('Torna alla stima dell\'app', 'dropFood', undefined, 'txt') : ''}</main>`;
+}
+
+// ---- Menù salvati e impostazioni ----
+
+const dishCount = o => count(Object.values(o).flat().length, 'piatto', 'piatti');
+function menusView() {
+  const name = st().menuName || '', now = L.planned(L.week(data, weekKey()).dishes), any = Object.keys(now).length;
+  return sub('Menù salvati') + `<main>${data.menus.length ? `<ul>${data.menus.map(m => `<li><button type="button" class="item" ${attrs('go', 'menu-salvato/' + m.id)}>${E(m.name)}<span>${dishCount(m.dishes)}</span></button></li>`).join('')}</ul>` : soft('Qui puoi tenere tutti i menù settimanali che vuoi e riusarli quando ti servono.')}
+    <section><h2>Salva la settimana ${range(weekKey())}</h2>${any ? `${soft(dishCount(now))}<form class="amount" data-s="saveMenu">${field('Nome, per esempio Settimana leggera', 'menuName', name, 'data-i="menuName" enterkeyhint="done" autocapitalize="sentences" maxlength="60"')}${live('menuNameGo', `<button class="go" ${name.trim() ? '' : 'disabled'}>Salva</button>`)}</form>` : soft('Questa settimana è vuota: scegli prima i piatti nel Menù.')}</section></main>`;
+}
+function menuDetail([, id]) {
+  const m = data.menus.find(x => x.id === id);
+  if (!m) return null;
+  const name = st().menuName ??= m.name, any = Object.keys(L.planned(L.week(data, weekKey()).dishes)).length;
+  return sub(m.name) + `<main>${any ? soft(`Nella settimana ${range(weekKey())} ci sono già dei piatti: verranno sostituiti.`) : ''}${btn(`Usa per ${range(weekKey())}`, 'useMenu', id, 'go')}
+    ${DAYS.map((d, i) => { const l = MEALS.flatMap((x, j) => (m.dishes[`${i}-${j}`] || []).map(y => `<div class="line"><span>${E(dishTitle(y))}${y.leftover ? ' (avanzi)' : ''}</span><span class="soft">${x}</span></div>`)); return l.length ? `<section class="day"><h2>${d}</h2>${l.join('')}</section>` : ''; }).join('')}
+    <form class="amount" data-s="renameMenu">${field('Nome', 'menuName', name, 'data-i="menuName" enterkeyhint="done" maxlength="60"')}${live('menuNameGo', `<button class="go" ${name.trim() && name.trim() !== m.name ? '' : 'disabled'}>Rinomina</button>`)}</form>
+    <div class="row">${any ? btn('Sostituisci con la settimana mostrata', 'replaceMenu', id) : ''}${btn('Elimina', 'dropMenu', id, 'txt')}</div></main>`;
+}
+function settingsView() {
+  const color = THEMES[info.color] ? info.color : 'vino', dark = document.documentElement.dataset.mode;
+  return sub('Impostazioni') + `<main><section><h2>Colore</h2><div class="colors">${Object.entries(THEMES).map(([k, t]) => `<button type="button" class="color" ${attrs('color', k)} aria-pressed="${k === color}"><svg viewBox="0 0 40 26" aria-hidden="true"><rect width="40" height="26" rx="6" fill="${t[dark].top}"/><circle cx="14" cy="13" r="6" fill="${t[dark].accent}"/><circle cx="28" cy="13" r="6" fill="${t[dark].act}"/></svg>${t.name}</button>`).join('')}</div></section>
+    <section><h2>Sfondo</h2><div class="chips wrap">${[['', 'Come il telefono'], ['chiaro', 'Chiaro'], ['scuro', 'Scuro']].map(([k, t]) => chip(t, (info.mode || '') === k, 'mode', k)).join('')}</div></section>
+    <section><h2>Turni di lavoro</h2>${soft('Se non lavori a turni puoi nasconderli e usare solo i menù salvati.')}<div class="chips wrap">${chip('Mostra', info.shifts !== false, 'shifts', 1)}${chip('Nascondi', info.shifts === false, 'shifts', '')}</div></section>
+    <section><h2>Dati</h2><div>${btn('Copia di sicurezza', 'go', 'copia')}</div></section></main>`;
 }
 
 // ---- Copia di sicurezza ----
@@ -394,9 +455,15 @@ async function copy(text, message) {
   try { await navigator.clipboard.writeText(text); say(message); } catch { st().copy = text; render(); }
 }
 
+async function sendText(text, message) {
+  if (navigator.share) try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  copy(text, message);
+}
+function setInfo(x) { info = { ...info, ...x }; if (!store(INFO, info)) say('Il telefono non sta salvando le preferenze'); paint(); render(); }
+
 // ---- Disegno ----
 
-const VIEWS = { menu: menuView, ricette: recipesView, spesa: shoppingView, dispensa: pantryView, scegli: pickView, piatto: dishView, ricetta: recipeView, nuova: editView, modifica: editView, importa: importView, quanto: buyView, scorta: stockView, consumabile: stapleView, valori: foodView, copia: backupView };
+const VIEWS = { menu: menuView, ricette: recipesView, spesa: shoppingView, dispensa: pantryView, scegli: pickView, piatto: dishView, ricetta: recipeView, nuova: editView, modifica: editView, importa: importView, quanto: buyView, scorta: stockView, consumabile: stapleView, valori: foodView, copia: backupView, idee: ideasView, condividi: shareView, 'menu-salvati': menusView, 'menu-salvato': menuDetail, impostazioni: settingsView };
 function html() {
   if (blocked) return `${header('Menù e spesa')}<main><p>${E(blocked)}</p>${btn('Salva il file dei dati', 'rescue')}${newVersion ? btn('Aggiorna', 'upgrade', undefined, 'go') : ''}</main>`;
   const p = parts(), name = Object.hasOwn(VIEWS, p[0]) ? p[0] : tab;
@@ -432,13 +499,14 @@ function refresh() {
 const setOffset = d => { offset = Math.round(L.daysBetween(L.monday(), L.monday(0, d)) / 7); weekday = L.weekday(d); };
 function put(dish) {
   const [, key, slot] = parts(), n = L.dishes(data, key, slot).length, r = L.recipe(data, dish.recipe);
+  if (slot === OUT) { dish.portions = Math.max(1, r.portions); dish.whole = false; }
   // La prima volta si apre il piatto per scegliere se cucinarlo intero; poi l'app ricorda la scelta.
-  const first = r && r.whole === null && r.portions > 1, choice = r && !dish.leftover && L.parseLines(r.ingredients).some(a => a.length > 1);
+  const first = r && r.whole === null && r.portions > 1 && slot !== OUT, choice = r && !dish.leftover && L.parseLines(r.ingredients).some(a => a.length > 1);
   const change = d => { if (first) L.recipe(d, r.id).whole = true; L.addDish(d, key, slot, dish); };
   const before = JSON.stringify(data);
   change(data);
   saved = store(KEY, data);
-  say('Aggiunto al menù', before);
+  say(slot === OUT ? 'Aggiunto alla spesa' : 'Aggiunto al menù', before);
   if (choice || first) swap('piatto', key, slot, n); else back();
 }
 /** Cambia i dati e poi torna indietro, senza ridisegnare la schermata che si chiude. */
@@ -465,12 +533,12 @@ const A = {
   month(v) { const [y, m] = L.addDays(weekKey(), weekday).split('-').map(Number); setOffset(new Date(Date.UTC(y, m - 1 + +v, 1)).toISOString().slice(0, 10)); render(); },
   day(v) { setOffset(v); render(); },
   shift(v) { update(null, d => { const w = L.editWeek(d, weekKey()); w.shift = w.shift === +v ? 0 : +v; }); },
-  template() { update('Menù tipo inserito', d => { const w = L.editWeek(d, weekKey()); w.dishes = L.fresh(d.templates[w.shift]); }); },
-  copyWeek() { update('Settimana copiata', d => { L.editWeek(d, weekKey()).dishes = L.fresh(L.week(d, L.addDays(weekKey(), -7)).dishes); }); },
-  saveTemplate() { const w = L.week(data, weekKey()); update(`Menù tipo del ${low(SHIFTS[w.shift])} salvato`, d => { d.templates[w.shift] = L.fresh(w.dishes); }); },
+  template() { update('Menù tipo inserito', d => { L.useMenu(d, weekKey(), d.templates[L.week(d, weekKey()).shift]); }); },
+  copyWeek() { update('Settimana copiata', d => { L.useMenu(d, weekKey(), L.week(d, L.addDays(weekKey(), -7)).dishes); }); },
+  saveTemplate() { const w = L.week(data, weekKey()); update(`Menù tipo del ${low(SHIFTS[w.shift])} salvato`, d => { d.templates[w.shift] = L.fresh(L.planned(w.dishes)); }); },
   pick(v) { go('scegli', ...v.split('/')); },
   dish(v) { go('piatto', ...v.split('/')); },
-  removeDish(v) { update('Tolto dal menù', d => L.removeDish(d, ...slotOf(v))); },
+  removeDish(v) { update(slotOf(v)[1] === OUT ? 'Tolto dalla spesa' : 'Tolto dal menù', d => L.removeDish(d, ...slotOf(v))); },
   put(v) { put({ recipe: v, whole: L.recipe(data, v).whole ?? true }); },
   putRest(v) { const [, key, slot] = parts(), b = L.leftoversFor(data, key, slot).filter(x => matches(L.recipe(data, x.recipe), st().q))[v]; put({ recipe: b.recipe, leftover: true, choices: [...b.choices] }); },
   putText() { put({ text: st().q.trim() }); },
@@ -482,12 +550,36 @@ const A = {
   choose(v) { const [all, one] = JSON.parse(v); setDish(x => { x.choices = [...x.choices.filter(c => !all.includes(c)), one]; }); },
   cook() { const { key, slot, i } = current(); finish('Tolto dalla dispensa quello che hai usato', d => L.cook(d, key, slot, i)); },
   uncook() { const { key, slot, i } = current(); update(null, d => L.uncook(d, key, slot, i)); },
-  dropDish() { const { key, slot, i } = current(); finish('Tolto dal menù', d => L.removeDish(d, key, slot, i)); },
+  dropDish() { const { key, slot, i } = current(); finish(slot === OUT ? 'Tolto dalla spesa' : 'Tolto dal menù', d => L.removeDish(d, key, slot, i)); },
   detail() { st().detail = !st().detail; render(); },
 
+  ideas() { st().ideas = !st().ideas; render(); },
+  useMenu(v) {
+    const before = JSON.stringify(data);
+    L.useMenu(data, weekKey(), data.menus.find(m => m.id === v).dishes); saved = store(KEY, data);
+    say('Menù inserito', before);
+    if (level() > 0) history.go(-level()); else swap('menu');
+  },
+  replaceMenu(v) { update('Menù aggiornato', d => { d.menus.find(m => m.id === v).dishes = L.fresh(L.planned(L.week(d, weekKey()).dishes)); }); },
+  dropMenu(v) { finish('Menù eliminato', d => { d.menus = d.menus.filter(m => m.id !== v); }); },
+  color(v) { setInfo({ color: v }); }, mode(v) { setInfo({ mode: v }); }, shifts(v) { setInfo({ shifts: !!v }); },
+
+  kind(v) { kind = v; render(); },
+  sendOne(v) { sendText(L.shareText([L.recipe(data, v)], LINK), 'Ricetta copiata: incollala in un messaggio'); },
+  sendRecipes() { sendText(L.shareText(data.recipes.filter(r => st().sel.includes(r.id)).sort(byName), LINK), 'Ricette copiate: incollale in un messaggio'); },
+  selectAll() { const s = st(); s.sel = s.sel.length === data.recipes.length ? [] : data.recipes.map(r => r.id); render(); },
+  /** Compra gli ingredienti di una ricetta senza metterla in un pasto. */
+  shopRecipe(v) {
+    const r = L.recipe(data, v), k = L.monday(Math.max(0, offset)), n = L.dishes(data, k, OUT).length;
+    update(`Nella spesa ${offset > 0 ? range(k) : 'di questa settimana'}`, d => L.addDish(d, k, OUT, { recipe: v, portions: st().portions || Math.max(1, r.portions) }));
+    if (L.parseLines(r.ingredients).some(a => a.length > 1)) go('piatto', k, OUT, n);
+  },
+  async paste() {
+    try { st().text = await navigator.clipboard.readText(); render(); } catch { say('Tieni premuto nel riquadro e scegli Incolla'); $('#text')?.focus(); }
+  },
   recipe(v) { go('ricetta', v); },
   deleteRecipe(v) { finish('Ricetta eliminata', d => L.deleteRecipe(d, v)); },
-  meal(v) { const f = st().form; f.meals = MEALS.map((_, i) => i).filter(i => f.meals.includes(i) !== (i === +v)); store(DRAFT, f); render(); },
+  meal(v) { const f = st().form; f.meals = KINDS.map((_, i) => i).filter(i => f.meals.includes(i) !== (i === +v)); store(DRAFT, f); render(); },
   dropDraft() { localStorage.removeItem(DRAFT); states[level()] = {}; render(); },
   saveRecipe() {
     const f = st().form, int = s => /^\d+$/.test(s.trim()) ? +s : null;
@@ -514,10 +606,9 @@ const A = {
   storeBought() { update('Messo in dispensa', d => L.storeBought(d, weekKey())); },
   dropExtra(v) { update('Tolto dalla lista', d => { d.extras = d.extras.filter(e => e.id !== v); }); },
   clearExtras() { update('Articoli presi tolti', d => { d.extras = d.extras.filter(e => !e.done); }); },
-  async share() {
+  share() {
     const text = groupsOf(shoppingLines(weekKey()).lines.filter(x => !x.done)).map(([d, l]) => d + '\n' + l.map(x => `- ${x.name}${x.qty ? ': ' + x.qty : ''}`).join('\n')).join('\n\n');
-    if (navigator.share) try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; }
-    copy(text, 'Lista copiata');
+    sendText(text, 'Lista copiata');
   },
   dropPack(v) { update('Formato tolto', d => L.removePack(d, parts()[2], +v)); },
   loose() { const n = parts()[2]; update('Ora si compra sfuso', d => { d.packs[n] = { sizes: [], unit: L.packs(d, n).unit }; }); },
@@ -549,6 +640,7 @@ const C = {
       else { const t = L.editWeek(d, weekKey()).ticked, i = L.shopping(d, weekKey()).find(x => x.key === id); if (on) t[id] = i.buy ?? 0; else delete t[id]; }
     });
   },
+  select(v, el) { const s = st(); s.sel = el.checked ? [...s.sel, v] : s.sel.filter(x => x !== v); render(); },
   dep(v, el) { update(null, d => { d.deps[v] = el.value; }); },
   extraDep(v, el) { st().dep = el.value; },
   async file(v, el) {
@@ -559,6 +651,8 @@ const C = {
 };
 const bad = id => { st().bad = id; render(); };
 const F = {
+  saveMenu() { const n = (st().menuName || '').trim(); if (!n) return; st().menuName = ''; update('Menù salvato', d => L.saveMenu(d, n, weekKey())); },
+  renameMenu() { const n = (st().menuName || '').trim(), id = parts()[1]; if (n) update('Menù rinominato', d => { d.menus.find(m => m.id === id).name = n; }); },
   addExtra() { const s = st(), t = (s.extra || '').trim(); if (!t) return; const dep = s.dep || null; s.extra = ''; s.dep = null; update('Aggiunto alla lista', d => d.extras.push({ id: L.newId(), text: t, done: false, dep })); },
   had() {
     const [, key, name] = parts(), a = L.parseAmount(st().had || ''), i = wanted(key, name), q = a && i && L.convert(data, name, a.qty, a.unit, i.unit);
@@ -588,6 +682,7 @@ const F = {
   },
 };
 
+$('#toast').addEventListener('click', e => { if (!e.target.closest('button')) hush(); }); // toccando l'avviso si toglie
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) A[b.dataset.a](b.dataset.v, b); });
 document.addEventListener('change', e => { const { c, v } = e.target.dataset; if (c) C[c](v, e.target); });
 document.addEventListener('submit', e => { e.preventDefault(); F[e.target.dataset.s]?.(); });
