@@ -52,12 +52,12 @@ const server = http.createServer((q, a) => {
     await tap(p, 'Controlla e salva'); assert.equal(await p.getByLabel('Nome').inputValue(), 'Torta'); checks++; await tap(p, 'Salva');
     await tap(p, 'Menù');
     await tap(p, 'Aggiungi a Pranzo, Mercoledì'); await p.getByLabel('Cerca').fill('pulled'); await tap(p, /^Pulled <b>/);
-    await has(p, 'Ne avanzano 2'); await shot(p, 'piatto'); await tap(p, 'Indietro');
+    await has(p, 'Aggiunto al menù'); await tap(p, /^Pulled .*ne avanzano 2/s); await has(p, 'Ne avanzano 2'); await shot(p, 'piatto'); await tap(p, 'Indietro');
     await tap(p, 'Aggiungi a Cena, Giovedì'); await shot(p, 'avanzi'); await tap(p, /^Avanzi: Pulled/);
-    await tap(p, 'Aggiungi a Cena, Venerdì'); await tap(p, /^Pasta al pomodoro/); await tap(p, 'Solo 1 porzione');
+    await tap(p, 'Aggiungi a Cena, Venerdì'); await tap(p, /^Pasta al pomodoro/); await tap(p, /^Pasta al pomodoro/); await tap(p, 'Solo 1 porzione');
     await has(p, '80 g'); await tap(p, 'Dettaglio e correzioni'); await tap(p, /^Intruglio/);
     await p.getByLabel('Calorie (kcal)').fill('100'); await tap(p, 'Salva'); await has(p, 'Intruglio');
-    await p.goBack(); await tap(p, 'Aggiungi a Cena, Sabato'); await tap(p, /^Pollo o tofu/); await tap(p, 'Tofu'); await tap(p, 'Indietro');
+    await p.goBack(); await tap(p, 'Aggiungi a Cena, Sabato'); await tap(p, /^Pollo o tofu/); await has(p, /con petto di pollo/); await tap(p, /^Pollo o tofu/); await tap(p, 'Tofu'); await tap(p, 'Indietro');
     await has(p, /con tofu/); await tap(p, 'Primo turno'); await tap(p, 'Salva come menù tipo del primo turno'); await shot(p, 'menu');
     await tap(p, 'Vedi calendario'); await shot(p, 'calendario'); await tap(p, 'Mese successivo'); await has(p, 'Gennaio 2027'); await tap(p, 'Mese precedente'); await tap(p, 'Vedi settimana');
     // La lista riparte da questa settimana
@@ -74,7 +74,9 @@ const server = http.createServer((q, a) => {
     await tap(p, 'Consumabili'); await shot(p, 'consumabili'); await tap(p, 'Spezie'); await shot(p, 'spezie'); await tap(p, 'paprika: Sta finendo'); await tap(p, 'Annulla');
     await tap(p, 'paprika: Finito'); await tap(p, 'Consumabili'); await tap(p, /^Olio/); await tap(p, '2 mesi'); await shot(p, 'consumabile'); await tap(p, 'L\'ho comprato oggi');
     await tap(p, 'Spesa'); await has(p, 'Paprika');
-    await tap(p, 'Menù'); await tap(p, /^Pulled .*ne avanzano 2/s); await tap(p, 'L\'ho cucinato'); await has(p, 'cucinato ✓');
+    await tap(p, 'Menù'); const box = p.getByRole('checkbox', { name: /^Cucinato: Pulled/ });
+    await box.check(); await has(p, 'Cucinato: tolto dalla dispensa'); await box.uncheck(); await has(p, 'Rimesso in dispensa'); assert.equal((await data(p)).pantry.find(s => s.name === 'maiale').qty, 1000); checks++;
+    await box.check(); await has(p, 'cucinato ✓'); await shot(p, 'casella-cucinato'); await p.waitForTimeout(50);
     let d = await data(p);
     assert.equal(d.pantry.find(s => s.name === 'maiale'), undefined); assert.equal(d.pantry.find(s => s.name === 'pasta').qty, 1000); checks += 2;
     await tap(p, 'Togli Pasta al pomodoro da Cena, Venerdì'); await tap(p, 'Annulla'); assert.deepEqual(await data(p), d); checks++;
@@ -128,7 +130,31 @@ const server = http.createServer((q, a) => {
     const got = p.waitForEvent('download'); await tap(p, 'Manda l\'immagine'); assert.equal((await got).suggestedFilename(), 'menu-cena.png'); checks++;
     await tap(p, 'Indietro'); await tap(p, 'Indietro'); await tap(p, 'Indietro'); await tap(p, 'Spesa'); await p.getByText('Spesa per «Cena di Capodanno»').scrollIntoViewIfNeeded(); await shot(p, 'spesa-con-cena');
     await tap(p, /^Spesa per «Cena/); await tap(p, 'Indietro'); await tap(p, 'Menù'); await tap(p, 'Cene'); await tap(p, /^Cena di Cap/); await tap(p, 'Cena fatta'); await has(p, 'Già fatte'); await shot(p, 'cene');
+
+    // Novità della 1.3: cantina e cocktail
+    await tap(p, 'Indietro'); await tap(p, 'Dispensa'); await tap(p, 'Cantina'); await has(p, 'La cantina è vuota'); await p.getByLabel('Cosa hai in cantina').fill('2 gin'); await has(p, 'gin: 2 bottiglie'); await p.keyboard.press('Enter');
+    for (const x of ['campari', '500 ml vermouth rosso', 'Genziana del nonno']) { await p.getByLabel('Cosa hai in cantina').fill(x); await p.keyboard.press('Enter'); }
+    await has(p, '500 ml'); await shot(p, 'cantina'); await tap(p, 'Quali cocktail posso fare?'); await tap(p, 'Aggiungi 10 cocktail classici'); await has(p, 'Con quello che hai'); await shot(p, 'cocktail');
+    await tap(p, /^Negroni/); await tap(p, 'Lo preparo adesso'); await tap(p, 'Più porzioni'); await has(p, 'Ti manca'); await shot(p, 'cucino-adesso'); await tap(p, 'Metti nella lista quello che manca'); await has(p, '1 cosa aggiunta alla lista');
+    await tap(p, 'Preparato: togli dalla dispensa'); await has(p, 'Tolto dalla dispensa'); await tap(p, 'Indietro'); await tap(p, 'Indietro'); await has(p, '1 bottiglia + 640 ml');
+    await tap(p, /^Genziana/); await tap(p, 'Sposta fra le scorte'); await tap(p, 'Scorte'); await has(p, 'Genziana del nonno'); assert.equal(await p.getByText('Campari').count(), 0); checks++;
+    await tap(p, 'Ricette'); await tap(p, 'Cocktail'); await has(p, 'Spritz'); await shot(p, 'categoria-cocktail'); await tap(p, 'Tutte');
+    // Spesa finita in un tocco
+    await tap(p, 'Spesa'); await p.getByText('Spesa finita?').scrollIntoViewIfNeeded(); await shot(p, 'spesa-finita');
+    await tap(p, 'Ho preso tutto: metti in dispensa'); await has(p, 'Preso tutto'); d = await data(p); assert.equal(d.extras.length, 0); assert.ok(d.pantry.some(s => s.name === 'arance')); checks += 2;
+    await tap(p, 'Annulla'); assert.ok((await data(p)).extras.length > 0); checks++;
     await ctx.close();
+
+    // 1b. Chi la usa come lista della spesa
+    const c4 = await browser.newContext({ ...devices['iPhone SE'], locale: 'it-IT', timezoneId: 'Europe/Rome', serviceWorkers: 'block' });
+    const q = await c4.newPage(); watch(q); await q.clock.setFixedTime(new Date(DAY)); await q.goto(url);
+    await tap(q, 'Uso la lista'); await has(q, 'La lista è vuota'); await shot(q, 'lista-vuota');
+    await q.getByLabel(/^Cosa ti serve/).fill('latte, 1,5 kg patate, detersivo piatti, prosecco'); await tap(q, 'Aggiungi 4 cose'); await has(q, '1,5 kg patate'); await shot(q, 'lista-piena');
+    await q.getByRole('checkbox', { name: /patate/ }).check(); await q.getByRole('checkbox', { name: /Detersivo/ }).check(); await q.getByRole('checkbox', { name: /Prosecco/ }).check();
+    await tap(q, 'Metti in dispensa quello che ho preso'); d = await data(q); assert.deepEqual(d.extras.map(e => e.text), ['latte']); assert.deepEqual(d.pantry.map(s => [s.name, s.qty, s.unit]), [['patate', 1500, 'g'], ['prosecco', 1, '']]); checks += 2;
+    await has(q, 'Compri spesso'); await shot(q, 'compri-spesso'); await tap(q, '+ Detersivo piatti'); await has(q, 'Casa e igiene'); await q.reload(); await has(q, 'Lista della spesa');
+    await tap(q, 'Dispensa'); await tap(q, 'Cantina'); await has(q, '1 bottiglia'); await shot(q, 'lista-cantina');
+    await tap(q, 'Spesa'); await tap(q, 'Impostazioni'); await shot(q, 'lista-impostazioni'); await tap(q, 'Menù della settimana'); await tap(q, 'Indietro'); await c4.close();
 
     // 2. Una copia fatta con l'app Android, tema scuro, schermo piccolo
     const c2 = await browser.newContext({ ...devices['iPhone SE'], colorScheme: 'dark', locale: 'it-IT', timezoneId: 'Europe/Rome', serviceWorkers: 'block' });

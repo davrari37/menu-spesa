@@ -103,3 +103,5 @@ nav span { padding: 3px 18px; border-radius: 16px; display: grid; } nav [aria-cu
 .card { width: 100%; max-width: 480px; height: auto; border-radius: 8px; box-shadow: 0 2px 14px #0003; }
 main > .card { justify-self: center; }
 input[type=date] { min-height: 46px; appearance: none; text-align: left; }
+.done { display: grid; place-items: center; width: 40px; min-height: 44px; flex: none; margin-left: -8px; cursor: pointer; }
+.dish .done:has(:checked) + .item { opacity: .7; }

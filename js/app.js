@@ -5,7 +5,7 @@ import { THEMES, INK } from './temi.js';
 import { drawCard } from './cartolina.js';
 
 const LINK = 'https://davrari37.github.io/menu-spesa/';
-const { MEALS, KINDS, OUT, DAYS, SHIFTS, STATES, COURSES, SCALES, cap, quantity } = L;
+const { MEALS, KINDS, SWEET, DRINK, OUT, DAYS, SHIFTS, STATES, COURSES, SCALES, cap, quantity } = L;
 const $ = q => document.querySelector(q);
 const E = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const low = s => s.toLowerCase();
@@ -73,7 +73,7 @@ function hush() { toast = null; $('#toast').innerHTML = ''; }
 // ---- Navigazione: ogni schermata è un indirizzo dopo #, così funziona anche il gesto "indietro" ----
 
 const TABS = ['menu', 'ricette', 'spesa', 'dispensa'];
-let tab = 'menu', kind = '', offset = 0, month = false, weekday = L.weekday(L.today()), filter = '', staples = 0;
+let tab = info.list ? 'spesa' : 'menu', kind = '', offset = 0, month = false, weekday = L.weekday(L.today()), filter = '', staples = 0;
 let states = [], scrolls = [];
 const level = () => history.state?.n || 0;
 const parts = () => location.hash.replace(/^#\/?/, '').split('/').map(x => { try { return decodeURIComponent(x); } catch { return ''; } });
@@ -104,7 +104,7 @@ addEventListener('popstate', () => { states.length = Math.min(states.length, lev
 const ICONS = {
   back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', close: 'M6 6l12 12M18 6L6 18', add: 'M12 5v14M5 12h14', more: 'M12 5v.01M12 12v.01M12 19v.01',
   share: 'M12 3v12M8 7l4-4 4 4M5 12v8h14v-8', menu: 'M4 6h16v14H4zM4 11h16M8 3v4M16 3v4', ricette: 'M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14',
-  star: 'M12 4l2.5 5.1 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8z', settings: 'M4 7h9M19 7h1M4 17h1M11 17h9M13 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5 17a3 3 0 1 0 6 0a3 3 0 1 0-6 0', spesa: 'M3 9h18l-2 11H5zM8 9l3-6M16 9l-3-6', dispensa: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6',
+  cantina: 'M10 3h4v5l2 3v10H8V11l2-3z', star: 'M12 4l2.5 5.1 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8z', settings: 'M4 7h9M19 7h1M4 17h1M11 17h9M13 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5 17a3 3 0 1 0 6 0a3 3 0 1 0-6 0', spesa: 'M3 9h18l-2 11H5zM8 9l3-6M16 9l-3-6', dispensa: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6',
 };
 const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
 const attrs = (a, v, x = '') => `data-a="${a}"${v === undefined ? '' : ` data-v="${E(v)}"`} ${x}`;
@@ -125,7 +125,7 @@ const weekKey = () => L.monday(offset);
 const range = k => { const o = { day: 'numeric', month: 'short' }; return `${L.showDate(k, o)} – ${L.showDate(L.addDays(k, 6), o)}`; };
 const weekName = () => ({ 0: 'Questa settimana', 1: 'Prossima settimana', [-1]: 'Settimana scorsa' })[offset] || 'Settimana';
 const weekBar = () => `<div class="week">${ic('back', 'Settimana precedente', 'week', -1)}<p>${weekName()}<br>${range(weekKey())}</p>${ic('next', 'Settimana successiva', 'week', 1)}</div>`;
-const nav = () => `<nav aria-label="Sezioni">${[['menu', 'Menù'], ['ricette', 'Ricette'], ['spesa', 'Spesa'], ['dispensa', 'Dispensa']].map(([k, t]) => `<button type="button" ${attrs('tab', k)} ${tab === k ? 'aria-current="page"' : ''}><span>${icon(k)}</span>${t}</button>`).join('')}</nav>`;
+const nav = () => `<nav aria-label="Sezioni">${(info.list ? ['spesa', 'dispensa', 'ricette', 'menu'] : TABS).map(k => [k, { menu: 'Menù' }[k] || cap(k)]).map(([k, t]) => `<button type="button" ${attrs('tab', k)} ${tab === k ? 'aria-current="page"' : ''}><span>${icon(k)}</span>${t}</button>`).join('')}</nav>`;
 
 const kcal = n => `≈ ${Math.round(n.kcal).toLocaleString('it-IT', { useGrouping: 'always' })} kcal`;
 const macros = n => `proteine ${Math.round(n.protein)} g · carboidrati ${Math.round(n.carbs)} g · grassi ${Math.round(n.fat)} g`;
@@ -145,6 +145,7 @@ function notices() {
   if (!saved) out.push(`<p><b>Il telefono non sta salvando i dati.</b> Libera un po' di spazio, oppure esci dalla navigazione privata.</p>${btn('Salva una copia', 'go', 'copia')}`);
   if (newVersion) out.push(`<p><b>C'è una versione nuova dell'app.</b> Le ricette e il menù restano al loro posto.</p>${btn('Aggiorna', 'upgrade', undefined, 'go')}`);
   if (apple && !installed) out.push('<p><b>Prima di iniziare, aggiungi l\'app alla schermata Home.</b> In Safari tocca Condividi, poi «Aggiungi alla schermata Home», e apri l\'app da lì. Quello che scrivi in questa pagina non passa all\'icona e può essere cancellato da Safari.</p>');
+  if (info.list === undefined && !data.recipes.length && !data.extras.length) out.push(`<p><b>Come vuoi usare l'app?</b> Puoi partire dal menù della settimana, oppure usarla come lista della spesa e decidere al momento cosa cucinare. Si cambia quando vuoi nelle Impostazioni.</p><div class="row">${btn('Parto dal menù', 'useAs', '')}${btn('Uso la lista', 'useAs', 1)}</div>`);
   const last = info.later || info.backup || info.start;
   if (data.recipes.length > 2 && L.daysBetween(last, L.today()) >= (info.backup || info.later ? 30 : 7)) out.push(`<p><b>${info.backup ? 'È passato un po\' dall\'ultima copia di sicurezza.' : 'Non hai ancora fatto una copia di sicurezza.'}</b> Se perdi il telefono o cancelli l'app, è l'unico modo per riavere le ricette.</p><div class="row">${btn('Salva una copia', 'go', 'copia')}${btn('Più avanti', 'later', undefined, 'txt')}</div>`);
   return out.map(x => `<div class="box wide">${x}</div>`).join('');
@@ -177,7 +178,8 @@ function dishNote(x, key, slot, i) {
 }
 const dishRow = (x, i, key, slot, where) => {
   const t = dishTitle(x), v = `${key}/${slot}/${i}`;
-  return `<div class="dish"><button type="button" class="item" ${attrs('dish', v)}>${E(t)}<span>${E(slot === OUT ? outNote(x) : dishNote(x, key, slot, i))}</span></button>${ic('close', `Togli ${t} da ${where}`, 'removeDish', v)}</div>`;
+  const r = L.recipe(data, x.recipe) && !x.leftover;
+  return `<div class="dish">${r ? `<label class="done"><input type="checkbox" id="k-${E(v)}" data-c="cooked" data-v="${E(v)}" ${x.cooked ? 'checked' : ''} aria-label="Cucinato: ${E(t)}, ${E(where)}"></label>` : ''}<button type="button" class="item" ${attrs('dish', v)}>${E(t)}<span>${E(slot === OUT ? outNote(x) : dishNote(x, key, slot, i))}</span></button>${ic('close', `Togli ${t} da ${where}`, 'removeDish', v)}</div>`;
 };
 const outNote = x => [count(x.portions, 'porzione', 'porzioni'), ...L.parseLines(L.recipe(data, x.recipe)?.ingredients || '').filter(a => a.length > 1).map(a => 'con ' + L.pick(a, x.choices).name), x.cooked && 'cucinato ✓'].filter(Boolean).join(' · ');
 function outBlock(key) {
@@ -204,12 +206,12 @@ function monthGrid(day) {
 function menuView() {
   const key = weekKey(), day = L.addDays(key, weekday);
   const bar = month ? `<div class="week">${ic('back', 'Mese precedente', 'month', -1)}<p>${cap(L.showDate(day, { month: 'long', year: 'numeric' }))}</p>${ic('next', 'Mese successivo', 'month', 1)}</div>` : weekBar();
-  return header('Menù', btn(month ? 'Vedi settimana' : 'Vedi calendario', 'calendar') + ic('settings', 'Impostazioni', 'go', 'impostazioni'), bar) + `<main>${notices()}${month ? monthGrid(day) : ''}${shiftBar(key)}${month ? dayBlock(key, weekday) : DAYS.map((_, d) => dayBlock(key, d)).join('')}${outBlock(key)}</main>`;
+  return header('Menù', btn(month ? 'Vedi settimana' : 'Vedi calendario', 'calendar') + ic('settings', 'Impostazioni', 'go', 'impostazioni'), bar) + `<main>${notices()}${month ? monthGrid(day) : ''}${shiftBar(key)}${L.allDishes(data, key).some(x => L.recipe(data, x.recipe)) ? `<p class="soft small">Spunta un piatto quando l'hai cucinato: gli ingredienti escono dalla dispensa.</p>` : ''}${month ? dayBlock(key, weekday) : DAYS.map((_, d) => dayBlock(key, d)).join('')}${outBlock(key)}</main>`;
 }
 
 const ideaItem = (o, a) => `<li><button type="button" class="item" ${attrs(a, o.recipe.id)}>${E(o.recipe.name)}<span class="pre">${E(L.ideaNote(o))}</span></button></li>`;
 function pickView([, key, slot]) {
-  const out = slot === OUT, [d, m] = out ? [0, 3] : slot.split('-').map(Number), q = st().q || '', ideas = st().ideas;
+  const out = slot === OUT, [d, m] = out ? [0, SWEET] : slot.split('-').map(Number), q = st().q || '', ideas = st().ideas;
   const found = data.recipes.filter(r => matches(r, q)).sort((a, b) => b.meals.includes(m) - a.meals.includes(m) || b.favorite - a.favorite || byName(a, b));
   const list = ideas ? L.suggest(data).filter(o => matches(o.recipe, q)) : [];
   const rest = out ? [] : L.leftoversFor(data, key, slot).filter(b => found.some(r => r.id === b.recipe));
@@ -218,8 +220,26 @@ function pickView([, key, slot]) {
   }${ideas ? list.map(o => ideaItem(o, 'put')).join('') : found.map(r => recipeItem(r, 'put')).join('')}${q.trim() && !out ? `<li><button type="button" class="item" ${attrs('putText')}>Scrivi solo «${E(q.trim())}»<span>Senza ricetta: non entra nella spesa</span></button></li>` : ''}</ul>${
     ideas && !list.length ? soft('Con quello che resta in casa non trovo ricette.') : !found.length && !q.trim() ? soft(out ? 'Non hai ancora ricette.' : 'Non hai ancora ricette. Puoi comunque scrivere il nome di un piatto qui sopra.') : ''}`, 'class="wide"')}</main>`;
 }
+function cocktailView() {
+  const own = data.recipes.filter(r => r.meals.includes(DRINK)), l = L.suggest(data, undefined, true), rest = own.filter(r => !l.some(o => o.recipe.id === r.id)).sort(byName), more = L.newCocktails(data).length;
+  return sub('Cocktail') + `<main>${l.length ? `<section><h2>Con quello che hai</h2><ul>${l.map(o => ideaItem(o, 'recipe')).join('')}</ul></section>` : own.length ? soft('Con quello che hai in casa non trovo cocktail: scrivi le bottiglie in Dispensa, Cantina.') : ''}
+    ${rest.length ? `<section><h2>Gli altri</h2><ul>${rest.map(r => recipeItem(r, 'recipe')).join('')}</ul></section>` : ''}
+    ${own.length ? '' : soft('Non hai ancora cocktail nel ricettario. Puoi partire dai classici, oppure scrivere i tuoi in Ricette, nella categoria Cocktail.')}${more ? btn(more === 1 ? 'Aggiungi il classico che manca' : `Aggiungi ${more} cocktail classici`, 'classics', undefined, own.length ? 'txt' : 'go') : ''}</main>`;
+}
+const isDrink = r => r.meals.length > 0 && r.meals.every(m => m === DRINK);
+function cookView([, id]) {
+  const r = L.recipe(data, id), s = st();
+  if (!r) return null;
+  const n = s.portions ||= Math.max(1, +parts()[2] || r.portions), choices = s.choices ||= [], need = L.cookNeeds(data, r, n, choices), miss = need.filter(i => !i.covered), have = need.filter(i => i.covered);
+  const rows = (l, f) => `<ul>${l.map(i => `<li class="line"><span>${E(cap(i.name))}</span><span class="soft">${E(f(i))}</span></li>`).join('')}</ul>`;
+  return sub(isDrink(r) ? 'Lo preparo adesso' : 'La cucino adesso', '', `<p>${E(r.name)}</p>`) + `<main>${stepper(n)}
+    ${L.parseLines(r.ingredients).filter(a => a.length > 1).map(a => `<section><h2>Scegli tra</h2><div class="chips wrap">${a.map(o => chip(cap(o.name), L.pick(a, choices) === o, 'nowChoose', JSON.stringify([a.map(y => y.name), o.name]))).join('')}</div></section>`).join('')}
+    ${miss.length ? `<section><h2>Ti manca</h2>${rows(miss, i => [quantity(i.qty, i.unit, true), i.home].filter(Boolean).join(', '))}<div>${btn('Metti nella lista quello che manca', 'buyMissing')}</div></section>` : need.length ? soft('Hai già in casa tutto quello che serve.') : ''}
+    ${have.length ? `<section><h2>Hai in casa</h2>${rows(have, i => i.home.replace('in casa: ', ''))}</section>` : ''}
+    ${btn(isDrink(r) ? 'Preparato: togli dalla dispensa' : 'Cucinata: togli dalla dispensa', 'cookNow', undefined, 'go')}${ingredients(r, n, choices)}${steps(r)}</main>`;
+}
 function ideasView() {
-  const free = L.residues(data), l = L.suggest(data), show = b => free.filter(s => s.buy === b).map(s => s.name + (s.qty === null ? '' : ' ' + quantity(s.qty, s.unit))).join(', ');
+  const free = L.residues(data), l = L.suggest(data), show = b => free.filter(s => s.buy === b).map(s => s.name + (s.qty === null ? '' : ' ' + L.stockText(data, s))).join(', ');
   return sub('Cosa cucino?') + `<main>${free.length ? `<div class="box wide"><h2>Quello che ti avanza</h2>${show(false) ? `<p><b>In dispensa:</b> ${E(show(false))}</p>` : ''}${show(true) ? `<p><b>Dalle confezioni di questa settimana:</b> ${E(show(true))}</p>` : ''}<p class="soft small">Ho già tolto quello che serve per il menù.</p></div>` : ''}
     ${l.length ? `<ul>${l.map(o => ideaItem(o, 'recipe')).join('')}</ul>${soft('Le sostituzioni sono solo uno spunto: decidi tu se ci stanno.')}` : soft(free.length ? 'Nessuna delle tue ricette usa quello che ti avanza.' : 'Non ti avanza niente: scrivi quello che hai in casa nella Dispensa, oppure metti la spesa in dispensa quando torni.')}</main>`;
 }
@@ -265,7 +285,7 @@ function dishView() {
 function recipesView() {
   const q = st().q || '', found = data.recipes.filter(r => matches(r, q) && (kind === '' || (kind === '*' ? r.favorite : r.meals.includes(+kind)))).sort(byName), any = data.recipes.length;
   return header('Ricettario', btn('Importa', 'go', 'importa') + btn('Copia', 'go', 'copia')) + `<main>${notices()}<div class="row">${btn('Nuova ricetta', 'go', 'nuova', 'go')}${any ? btn('Cosa cucino?', 'go', 'idee') + btn('Condividi', 'go', 'condividi') : ''}</div>${any
-    ? `<div class="chips" role="group" aria-label="Categorie">${chip('Tutte', kind === '', 'kind', '')}${chip('★ Preferite', kind === '*', 'kind', '*')}${KINDS.map((k, i) => chip(k, kind === String(i), 'kind', i)).join('')}</div>${field('Cerca per nome o ingrediente', 'q', q, 'data-i="q" type="search" enterkeyhint="search"')}` + live('found', found.length ? `<ul>${found.map(r => recipeItem(r, 'recipe')).join('')}</ul>` : soft(kind === '*' && !q ? 'Non hai ancora preferite: apri una ricetta e tocca la stella in alto.' : kind && !q ? `Nessuna ricetta in «${KINDS[kind]}». La categoria si sceglie modificando la ricetta.` : 'Nessuna ricetta trovata.'), 'class="wide"')
+    ? `<div class="chips" role="group" aria-label="Categorie">${chip('Tutte', kind === '', 'kind', '')}${chip('★ Preferite', kind === '*', 'kind', '*')}${KINDS.map((k, i) => chip(k, kind === String(i), 'kind', i)).join('')}</div>${field('Cerca per nome o ingrediente', 'q', q, 'data-i="q" type="search" enterkeyhint="search"')}` + live('found', found.length ? `<ul>${found.map(r => recipeItem(r, 'recipe')).join('')}</ul>` : soft(kind === '*' && !q ? 'Non hai ancora preferite: apri una ricetta e tocca la stella in alto.' : kind && !q ? `Nessuna ricetta in «${KINDS[kind]}». La categoria si sceglie modificando la ricetta.` : 'Nessuna ricetta trovata.') + (kind === String(DRINK) && !q ? `<p>${btn(L.newCocktails(data).length ? 'Cocktail classici e cosa puoi fare' : 'Quali posso fare?', 'go', 'cocktail', 'txt')}</p>` : ''), 'class="wide"')
     : `<section><h2>Il ricettario è vuoto</h2>${soft('Comincia da un piatto che fai spesso: bastano il nome e gli ingredienti.')}${soft('Con «Importa» le prendi da una foto, da un testo copiato o dal messaggio di un amico.')}</section>`}</main>`;
 }
 function shareView() {
@@ -278,7 +298,7 @@ function recipeView([, id]) {
   const r = L.recipe(data, id);
   if (!r) return null;
   const n = st().portions ||= r.portions;
-  return sub(r.name, `<button type="button" class="ic fav" ${attrs('favorite', id)} aria-label="Preferita" aria-pressed="${r.favorite}">${icon('star')}</button>`) + `<main>${about(r) ? soft(about(r)) : ''}${stepper(n)}${ingredients(r, n)}${nutrition(r)}${steps(r)}<div class="row">${btn('Aggiungi alla spesa', 'shopRecipe', id, 'go')}${btn('Condividi', 'sendOne', id)}${btn('Modifica', 'go', 'modifica/' + id)}${btn('Elimina', 'deleteRecipe', id, 'txt')}</div></main>`;
+  return sub(r.name, `<button type="button" class="ic fav" ${attrs('favorite', id)} aria-label="Preferita" aria-pressed="${r.favorite}">${icon('star')}</button>`) + `<main>${about(r) ? soft(about(r)) : ''}${stepper(n)}${ingredients(r, n)}${nutrition(r)}${steps(r)}<div class="row">${btn('Aggiungi alla spesa', 'shopRecipe', id, 'go')}${btn(isDrink(r) ? 'Lo preparo adesso' : 'La cucino adesso', 'cookStart', id)}${btn('Condividi', 'sendOne', id)}${btn('Modifica', 'go', 'modifica/' + id)}${btn('Elimina', 'deleteRecipe', id, 'txt')}</div></main>`;
 }
 
 /** Quello che si scrive in una ricetta resta come bozza finché non si salva o si scarta. */
@@ -334,7 +354,7 @@ function shoppingLines(key) {
     lines: [
       ...all.filter(i => !i.covered).map(i => ({ id: 'i:' + i.key, name: cap(i.name), qty: i.packs.length ? L.packText(i.packs, i.unit) : quantity(i.qty, i.unit, true), done: i.done, dep: L.dep(data, i.name), item: i })),
       ...(c ? [] : data.staples.filter(s => s.state)).map(s => ({ id: 's:' + s.name, name: cap(s.name), done: s.cart, dep: L.dep(data, s.name), staple: s })),
-      ...(c || data).extras.map(e => ({ id: 'e:' + e.id, name: cap(e.text), done: e.done, dep: e.dep || L.dep(data, e.text), extra: e })),
+      ...(c || data).extras.map(e => ({ id: 'e:' + e.id, name: cap(e.text), done: e.done, dep: L.extraDep(data, e), extra: e })),
     ],
   };
 }
@@ -348,20 +368,27 @@ function lineRow(key, x) {
   return `<li class="buy"><label><input type="checkbox" id="t-${E(x.id)}" data-c="tick" data-v="${E(x.id)}" ${x.done ? 'checked' : ''}><span>${E(x.name)}${info}${note ? `<small>${E(note)}</small>` : ''}</span>${x.qty && !packed ? `<b>${E(x.qty)}</b>` : ''}</label>${
     i && i.qty !== null ? ic('more', 'Quantità e formati: ' + x.name, 'go', `quanto/${key}/${encodeURIComponent(i.name)}`) : ''}${x.extra ? ic('close', 'Togli ' + x.name, 'dropExtra', x.extra.id) : ''}</li>`;
 }
+/** Aggiunta veloce: anche più cose insieme, separate da virgola, più quelle comprate spesso. */
+function addForm(hint, often) {
+  const s = st(), text = s.extra || '', l = L.splitItems(text), one = l.length === 1, usual = often ? L.frequent(data) : [];
+  return `<form data-s="addExtra">${field(hint, 'extra', text, 'data-i="extra" enterkeyhint="done" autocapitalize="sentences"')}${live('extraGo', `<div class="row">${one ? depSelect('extraDep', L.extraDep(data, { text, dep: s.dep }), text, 'extraDep') : ''}<button class="go" ${l.length ? '' : 'disabled'}>${l.length > 1 ? `Aggiungi ${l.length} cose` : 'Aggiungi'}</button></div>`)}</form>
+    ${usual.length ? `<section><h3 class="soft small">Compri spesso</h3><div class="chips wrap">${usual.map(o => chip('+ ' + cap(o.text), false, 'again', o.name)).join('')}</div></section>` : ''}`;
+}
 function shoppingView() {
-  const key = weekKey(), { home, lines } = shoppingLines(key), checks = L.toCheck(data, key), groups = groupsOf(lines), done = lines.filter(x => x.done).length;
-  const shown = groups.some(g => g[0] === filter) ? filter : '', left = l => l.filter(x => !x.done).length, s = st(), text = s.extra || '', outs = L.dishes(data, key, OUT).map((x, i) => [x, i]).filter(([x]) => !x.cooked);
-  return header('Lista della spesa', done < lines.length ? ic('share', 'Condividi la lista', 'share') : '', weekBar() + (lines.length ? `<progress value="${done}" max="${lines.length}" aria-hidden="true"></progress><p>${done} di ${lines.length} nel carrello</p>` : '')) + `<main>
+  const key = weekKey(), { home, lines } = shoppingLines(key), checks = L.toCheck(data, key), groups = groupsOf(lines), done = lines.filter(x => x.done).length, quick = !!info.list;
+  const shown = groups.some(g => g[0] === filter) ? filter : '', left = l => l.filter(x => !x.done).length, outs = L.dishes(data, key, OUT).map((x, i) => [x, i]).filter(([x]) => !x.cooked);
+  const add = quick ? addForm('Cosa ti serve? Per esempio latte, 2 kg patate', true) : `<section><h2>Aggiungi altro</h2>${addForm('Per esempio detersivo piatti, latte', true)}</section>`;
+  return header('Lista della spesa', (done < lines.length ? ic('share', 'Condividi la lista', 'share') : '') + (quick ? ic('settings', 'Impostazioni', 'go', 'impostazioni') : ''), (quick && !offset ? '' : weekBar()) + (lines.length ? `<progress value="${done}" max="${lines.length}" aria-hidden="true"></progress><p>${done} di ${lines.length} nel carrello</p>` : '')) + `<main>
+    ${quick ? add + notices() : ''}
     ${L.pendingDinners(data).filter(c => c.dishes.length).map(c => `<button type="button" class="wide between" ${attrs('go', 'cena-spesa/' + c.id)}><span>Spesa per «${E(c.name)}»</span>${icon('next')}</button>`).join('')}
     ${checks.length ? `<div class="box wide"><h2>Da controllare</h2><p class="soft">Servono per il menù: ce n'è ancora?</p>${checks.map(c => `<div class="line ask wide"><span><b>${E(cap(c.name))}</b><br><span class="soft small">${L.boughtText(c)}</span></span>${btn('Ce n\'è', 'have', c.name, '', `aria-label="Ce n'è: ${E(c.name)}"`)}${btn('Aggiungi', 'need', c.name, '', `aria-label="Aggiungi alla spesa: ${E(c.name)}"`)}</div>`).join('')}${checks.length > 1 ? btn('Ce li ho tutti', 'haveAll') : ''}</div>` : ''}
     ${groups.length ? `<div class="chips" role="group" aria-label="Reparti">${chip(`Tutti ${lines.length - done}`, !shown, 'filter', '')}${groups.map(([d, l]) => chip(`${d} ${left(l) || '✓'}`, shown === d, 'filter', d)).join('')}</div>`
-      : soft(home.length || checks.length ? 'Hai già in casa tutto quello che serve per questa settimana.' : 'Scegli le ricette nel menù di questa settimana e gli ingredienti compariranno qui.')}
-    ${lines.some(x => x.done && !x.extra) ? btn('Metti in dispensa quello che ho preso', 'storeBought', undefined, 'go') : ''}
+      : soft(home.length || checks.length ? 'Hai già in casa tutto quello che serve per questa settimana.' : quick ? 'La lista è vuota.' : 'Scegli le ricette nel menù di questa settimana e gli ingredienti compariranno qui.')}
     ${groups.filter(([d]) => !shown || d === shown).map(([d, l]) => `<section class="dep"><h2>${d}<small>${left(l) ? left(l) + ' da prendere' : 'completo'}</small></h2><ul>${l.map(x => lineRow(key, x)).join('')}</ul></section>`).join('')}
-    ${shown ? '' : `<section><h2>Ricette fuori dal menù</h2>${outs.map(([x, i]) => dishRow(x, i, key, OUT, 'spesa')).join('')}${outs.length ? '' : soft('Per esempio un dolce: gli ingredienti entrano in questa lista.')}<div class="row">${btn('Aggiungi una ricetta', 'pick', `${key}/${OUT}`)}${data.recipes.length ? btn('Cosa cucino con quello che avanza?', 'go', 'idee', 'txt') : ''}</div></section>`}
+    ${lines.length ? `<div class="box wide"><h2>Spesa finita?</h2>${done ? btn('Metti in dispensa quello che ho preso', 'storeBought', undefined, 'go wide') : ''}${done < lines.length ? btn('Ho preso tutto: metti in dispensa', 'storeAll', undefined, done ? 'wide' : 'go wide') : ''}${lines.some(x => x.done && x.extra) ? btn('Togli gli articoli a mano già presi, senza metterli in dispensa', 'clearExtras', undefined, 'txt') : ''}${lines.some(x => x.extra && !L.goesHome(data, x.extra)) ? '<p class="soft small">Detersivi e articoli del reparto Altro li tolgo solo dalla lista.</p>' : ''}</div>` : ''}
+    ${shown ? '' : `<section><h2>Ricette fuori dal menù</h2>${outs.map(([x, i]) => dishRow(x, i, key, OUT, 'spesa')).join('')}${outs.length ? '' : soft('Per esempio un dolce: gli ingredienti entrano in questa lista.')}<div class="row">${btn('Aggiungi una ricetta', 'pick', `${key}/${OUT}`)}${data.recipes.length ? btn(quick ? 'Cosa cucino con quello che ho?' : 'Cosa cucino con quello che avanza?', 'go', 'idee', 'txt') : ''}</div></section>`}
     ${home.length && !shown ? `<section><h2>Già in casa</h2><ul>${home.map(i => `<li class="line soft"><span>${E(cap(i.name))}</span><span>${E(i.home.replace('in casa: ', ''))}</span></li>`).join('')}</ul></section>` : ''}
-    <form data-s="addExtra"><h2>Aggiungi altro</h2>${field('Per esempio detersivo piatti', 'extra', text, 'data-i="extra" enterkeyhint="done" autocapitalize="sentences"')}${live('extraGo', `<div class="row">${text.trim() ? depSelect('extraDep', s.dep || L.dep(data, text), text, 'extraDep') : ''}<button class="go" ${text.trim() ? '' : 'disabled'}>Aggiungi</button></div>`)}</form>
-    ${data.extras.some(e => e.done) ? btn('Togli gli articoli a mano già presi', 'clearExtras', undefined, 'txt') : ''}</main>`;
+    ${quick ? '' : add}</main>`;
 }
 
 const amount = (id, label, button) => `<form class="amount" data-s="${id}">${field(label, id, st()[id] || '', `data-i="${id}" enterkeyhint="done"`)}${live(id + 'Go', `<button class="go" ${(st()[id] || '').trim() ? '' : 'disabled'}>${button}</button>`)}</form>${st().bad === id ? '<p class="err">Scrivi una quantità come 500 g, 1 l oppure 6</p>' : ''}`;
@@ -378,27 +405,32 @@ function buyView([, key, name]) {
 // ---- Dispensa ----
 
 const EVERY = [[14, '2 settimane'], [30, '1 mese'], [60, '2 mesi'], [90, '3 mesi'], [180, '6 mesi'], [365, '1 anno'], [730, '2 anni']];
-const stockText = s => s.qty === null ? 'c\'è' : quantity(s.qty, s.unit);
+const CANTINA = 3; // le sezioni della Dispensa: 0 scorte, 1 consumabili, 2 spezie, 3 cantina
 function pantryView() {
-  const text = st().stock || '', i = L.parseLines(text)[0]?.[0];
-  const hint = staples ? ['', 'Quello che usi a occhio, senza contarlo', 'I barattolini che durano mesi: l\'app te ne chiede una volta l\'anno'][staples] : i ? `${i.name}: ${L.isStaple(data, i.name) ? L.isSpice(data, i.name) ? 'va nelle spezie' : 'va nei consumabili' : stockText(i)}` : 'Senza quantità vuol dire solo «ce n\'è»';
-  const add = `<form class="amount" data-s="addStock">${field(staples ? ['', 'Aggiungi un consumabile', 'Aggiungi una spezia'][staples] : 'Cosa hai in casa', 'stock', text, `data-i="stock" enterkeyhint="done" placeholder="${['500 g riso', 'olio', 'origano'][staples]}"`)}${live('stockGo', `<button class="go" ${i ? '' : 'disabled'}>Aggiungi</button>`)}</form>${live('hint', `<p class="soft small">${E(hint)}</p>`)}`;
+  const text = st().stock || '', i = L.parseLines(text)[0]?.[0], cellar = staples === CANTINA, shown = i && L.asBottles(data, i);
+  const goes = i && (L.isStaple(data, i.name) ? L.isSpice(data, i.name) ? 'va nelle spezie' : 'va nei consumabili' : !cellar && L.inCellar(data, i.name) ? 'va in cantina' : L.stockText(data, shown));
+  const hint = cellar ? i ? `${i.name}: ${i.qty === null ? '1 bottiglia' : i.unit === '' || shown.unit === '' ? L.stockText(data, shown) : quantity(i.qty, i.unit)}` : 'Conta le bottiglie. Se una è aperta puoi scrivere quanto ne resta: 500 ml gin' : staples ? ['', 'Quello che usi a occhio, senza contarlo', 'I barattolini che durano mesi: l\'app te ne chiede una volta l\'anno'][staples] : i ? `${i.name}: ${goes}` : 'Senza quantità vuol dire solo «ce n\'è»';
+  const add = `<form class="amount" data-s="addStock">${field(['Cosa hai in casa', 'Aggiungi un consumabile', 'Aggiungi una spezia', 'Cosa hai in cantina'][staples], 'stock', text, `data-i="stock" enterkeyhint="done" placeholder="${['500 g riso', 'olio', 'origano', '2 prosecco'][staples]}"`)}${live('stockGo', `<button class="go" ${i ? '' : 'disabled'}>Aggiungi</button>`)}</form>${live('hint', `<p class="soft small">${E(hint)}</p>`)}`;
+  const own = data.pantry.map((s, n) => ({ ...s, n })).filter(s => L.inCellar(data, s.name) === cellar).sort(byName);
+  const rows = l => `<ul>${l.map(s => `<li class="buy"><button type="button" class="item line" ${attrs('go', 'scorta/' + s.n)}><b>${E(cap(s.name))}</b><b>${L.stockText(data, s)}</b></button>${ic('close', 'Togli ' + s.name, 'dropStock', s.n)}</li>`).join('')}</ul>`;
   let body;
-  if (staples) {
+  if (cellar) body = own.length ? rows(own) : soft('La cantina è vuota. Scrivi qui vini, birre e liquori che hai in casa: quando li compri con la lista della spesa ci entrano da soli.');
+  else if (staples) {
     const all = L.allStaples(data).filter(s => L.isSpice(data, s.name) === (staples === 2));
     body = all.length ? `<ul>${all.map(s => {
       const known = s.state || s.next;
       return `<li><button type="button" class="item line" ${attrs('go', 'consumabile/' + encodeURIComponent(s.name))}><b>${E(cap(s.name))}</b><span>${known ? L.boughtText(s) : 'da segnare'}</span>${icon('more')}</button><div class="chips">${STATES.map((t, n) => chip(t, known && s.state === n, 'state', `${n}/${s.name}`, `aria-label="${E(s.name)}: ${t}"`)).join('')}</div></li>`;
     }).join('')}</ul>` : soft(staples === 2 ? 'Qui compariranno da sole le spezie delle tue ricette.' : 'Qui compariranno da soli sale, olio e altri condimenti delle tue ricette.');
-  } else body = data.pantry.length ? DEPS.map(d => [d, data.pantry.map((s, n) => ({ ...s, n })).filter(s => L.dep(data, s.name) === d).sort(byName)]).filter(g => g[1].length).map(([d, l]) => `<section class="dep"><h2>${d}</h2><ul>${l.map(s => `<li class="buy"><button type="button" class="item line" ${attrs('go', 'scorta/' + s.n)}><b>${E(cap(s.name))}</b><b>${stockText(s)}</b></button>${ic('close', 'Togli ' + s.name, 'dropStock', s.n)}</li>`).join('')}</ul></section>`).join('')
+  } else body = own.length ? DEPS.map(d => [d, own.filter(s => L.dep(data, s.name) === d)]).filter(g => g[1].length).map(([d, l]) => `<section class="dep"><h2>${d}</h2>${rows(l)}</section>`).join('')
     : soft('La dispensa è vuota. Puoi scrivere qui le scorte, oppure lasciarla riempire da sola: nella Spesa, quando hai finito, tocca «Metti in dispensa».');
-  return header('Dispensa', '', `<p>${staples ? ['', 'Condimenti: segna quando stanno finendo', 'Spezie: segna quando stanno finendo'][staples] : 'Quello che hai in casa non finisce nella spesa'}</p>`) + `<main><div class="row">${chip('Scorte', !staples, 'staples', 0)}${chip('Consumabili', staples === 1, 'staples', 1)}${chip('Spezie', staples === 2, 'staples', 2)}</div>${add}${!staples && data.recipes.length ? btn('Cosa cucino con quello che ho?', 'go', 'idee') : ''}${body}</main>`;
+  return header('Dispensa', '', `<p>${staples ? ['', 'Condimenti: segna quando stanno finendo', 'Spezie: segna quando stanno finendo', 'Vini, birre e liquori che hai in casa'][staples] : 'Quello che hai in casa non finisce nella spesa'}</p>`) + `<main><div class="row">${chip('Scorte', !staples, 'staples', 0)}${chip('Cantina', cellar, 'staples', CANTINA)}${chip('Consumabili', staples === 1, 'staples', 1)}${chip('Spezie', staples === 2, 'staples', 2)}</div>${add}${!staples && data.recipes.length ? btn('Cosa cucino con quello che ho?', 'go', 'idee') : ''}${cellar ? btn('Quali cocktail posso fare?', 'go', 'cocktail') : ''}${body}</main>`;
 }
 function stockView([, n]) {
   const s = data.pantry[n];
   if (!s) return null;
-  if (st().left === undefined) st().left = s.qty === null ? '' : quantity(s.qty, s.unit);
-  return sub(cap(s.name)) + `<main><form data-s="left"><div class="amount">${field('Quantità in casa', 'left', st().left, 'data-i="left" enterkeyhint="done"')}<button class="go">Salva</button></div></form>${st().bad === 'left' ? '<p class="err">Scrivi per esempio 500 g, 1 l oppure 3</p>' : soft('Vuoto vuol dire solo «ce n\'è».')}${btn('Sposta tra i consumabili', 'toStaples', n, 'txt')}</main>`;
+  if (st().left === undefined) st().left = L.stockEdit(data, s);
+  const cellar = L.inCellar(data, s.name);
+  return sub(cap(s.name)) + `<main><form data-s="left"><div class="amount">${field('Quantità in casa', 'left', st().left, 'data-i="left" enterkeyhint="done"')}<button class="go">Salva</button></div></form>${st().bad === 'left' ? '<p class="err">Scrivi per esempio 500 g, 1 l oppure 3</p>' : soft(cellar ? 'Un numero sono bottiglie. Se è aperta scrivi quanto resta, per esempio 500 ml. Vuoto vuol dire solo «ce n\'è».' : 'Vuoto vuol dire solo «ce n\'è».')}${btn(cellar ? 'Sposta fra le scorte' : 'Sposta in cantina', 'moveCellar', n, 'txt')}${cellar ? '' : btn('Sposta tra i consumabili', 'toStaples', n, 'txt')}</main>`;
 }
 function stapleView([, name]) {
   const s = L.staple(data, name);
@@ -430,7 +462,8 @@ function menuDetail([, id]) {
 }
 function settingsView() {
   const color = THEMES[info.color] ? info.color : 'vino', dark = document.documentElement.dataset.mode;
-  return sub('Impostazioni') + `<main><section><h2>Colore</h2><div class="colors">${Object.entries(THEMES).map(([k, t]) => `<button type="button" class="color" ${attrs('color', k)} aria-pressed="${k === color}"><svg viewBox="0 0 40 26" aria-hidden="true"><rect width="40" height="26" rx="6" fill="${t[dark].top}"/><circle cx="14" cy="13" r="6" fill="${t[dark].accent}"/><circle cx="28" cy="13" r="6" fill="${t[dark].act}"/></svg>${t.name}</button>`).join('')}</div></section>
+  return sub('Impostazioni') + `<main><section><h2>Come usi l'app</h2>${soft(info.list ? 'L\'app si apre sulla lista della spesa, con l\'aggiunta veloce in alto. Il menù resta a disposizione.' : 'L\'app si apre sul menù della settimana e la spesa si prepara da sola.')}<div class="chips wrap">${chip('Menù della settimana', !info.list, 'useAs', '')}${chip('Lista della spesa', info.list, 'useAs', 1)}</div></section>
+    <section><h2>Colore</h2><div class="colors">${Object.entries(THEMES).map(([k, t]) => `<button type="button" class="color" ${attrs('color', k)} aria-pressed="${k === color}"><svg viewBox="0 0 40 26" aria-hidden="true"><rect width="40" height="26" rx="6" fill="${t[dark].top}"/><circle cx="14" cy="13" r="6" fill="${t[dark].accent}"/><circle cx="28" cy="13" r="6" fill="${t[dark].act}"/></svg>${t.name}</button>`).join('')}</div></section>
     <section><h2>Sfondo</h2><div class="chips wrap">${[['', 'Come il telefono'], ['chiaro', 'Chiaro'], ['scuro', 'Scuro']].map(([k, t]) => chip(t, (info.mode || '') === k, 'mode', k)).join('')}</div></section>
     <section><h2>Turni di lavoro</h2>${soft('Se non lavori a turni puoi nasconderli e usare solo i menù salvati.')}<div class="chips wrap">${chip('Mostra', info.shifts !== false, 'shifts', 1)}${chip('Nascondi', info.shifts === false, 'shifts', '')}</div></section>
     <section><h2>Dati</h2><div>${btn('Copia di sicurezza', 'go', 'copia')}</div></section></main>`;
@@ -462,10 +495,11 @@ function dinnerView() {
 }
 const dinnerNote = (c, x) => x.recipe ? [x.portions !== null && x.portions !== c.guests && 'per ' + x.portions, ...L.parseLines(L.recipe(data, x.recipe).ingredients).filter(a => a.length > 1).map(a => 'con ' + L.pick(a, x.choices).name)].filter(Boolean).join(' · ') : 'senza ricetta: aggiungi tu alla spesa quello che serve';
 function dinnerPick([, id, k]) {
-  const c = theDinner(), q = st().q || '', sweet = +k === 4;
+  const c = theDinner(), q = st().q || '', want = { 4: SWEET, 5: DRINK }[k];
+  const fit = r => want ? r.meals.includes(want) : !r.meals.includes(SWEET) && !r.meals.includes(DRINK);
   if (!c) return null;
   const mine = x => x.course === +k, here = r => c.dishes.some(x => mine(x) && x.recipe === r.id);
-  const found = data.recipes.filter(r => matches(r, q)).sort((a, b) => (sweet ? b.meals.includes(3) - a.meals.includes(3) : a.meals.includes(3) - b.meals.includes(3)) || b.favorite - a.favorite || byName(a, b));
+  const found = data.recipes.filter(r => matches(r, q)).sort((a, b) => fit(b) - fit(a) || b.favorite - a.favorite || byName(a, b));
   return sub(COURSES[k], btn('Fatto', 'back')) + `<main>${field('Cerca, o scrivi un piatto senza ricetta', 'q', q, 'data-i="q" type="search" enterkeyhint="search"')}${live('found', `${c.dishes.filter(mine).length ? soft('Scelti: ' + c.dishes.filter(mine).map(x => L.dinnerTitle(data, x)).join(', ')) : ''}<ul>${q.trim() ? `<li><button type="button" class="item" ${attrs('dinnerText')}>Aggiungi solo «${E(q.trim())}»<span>Senza ricetta</span></button></li>` : ''}${found.map(r => `<li class="buy"><label><input type="checkbox" id="p-${E(r.id)}" data-c="dinnerPick" data-v="${E(r.id)}" ${here(r) ? 'checked' : ''}><em>${star(r)}${E(r.name)}</em></label></li>`).join('')}</ul>`, 'class="wide"')}</main>`;
 }
 function dinnerDish([, id, i]) {
@@ -480,13 +514,13 @@ function dinnerDish([, id, i]) {
 function dinnerShop([, id]) {
   const c = theDinner();
   if (!c) return null;
-  const key = L.dinnerKey(id), { home, lines } = shoppingLines(key), groups = groupsOf(lines), done = lines.filter(x => x.done).length, left = l => l.filter(x => !x.done).length, s = st(), text = s.extra || '', also = L.dinnerStaples(data, id);
+  const key = L.dinnerKey(id), { home, lines } = shoppingLines(key), groups = groupsOf(lines), done = lines.filter(x => x.done).length, left = l => l.filter(x => !x.done).length, also = L.dinnerStaples(data, id);
   return sub('Spesa per la cena', done < lines.length ? ic('share', 'Condividi la lista', 'share') : '', `<p>${E(c.name)}, ${people(c.guests)}</p>${lines.length ? `<progress value="${done}" max="${lines.length}" aria-hidden="true"></progress><p>${done} di ${lines.length} nel carrello</p>` : ''}`) + `<main>
     <div class="chips wrap" role="group" aria-label="Dispensa">${chip('Usa anche la dispensa', c.pantry, 'usePantry', 1)}${chip('Compra tutto', !c.pantry, 'usePantry', '')}</div>
     ${groups.map(([d, l]) => `<section class="dep"><h2>${d}<small>${left(l) ? left(l) + ' da prendere' : 'completo'}</small></h2><ul>${l.map(x => lineRow(key, x)).join('')}</ul></section>`).join('') || soft('Niente da comprare: scegli i piatti della cena, oppure aggiungi qualcosa qui sotto.')}
     ${also.length ? `<section><h2>Controlla di avere</h2>${soft(cap(also.join(', ')) + '.')}</section>` : ''}
     ${home.length ? `<section><h2>Già in casa</h2><ul>${home.map(i => `<li class="line soft"><span>${E(cap(i.name))}</span><span>${E(i.home.replace('in casa: ', ''))}</span></li>`).join('')}</ul></section>` : ''}
-    <form data-s="addExtra"><h2>Aggiungi altro</h2>${field('Per esempio vino, ghiaccio, tovaglioli', 'extra', text, 'data-i="extra" enterkeyhint="done" autocapitalize="sentences"')}${live('extraGo', `<div class="row">${text.trim() ? depSelect('extraDep', s.dep || L.dep(data, text), text, 'extraDep') : ''}<button class="go" ${text.trim() ? '' : 'disabled'}>Aggiungi</button></div>`)}</form></main>`;
+    <section><h2>Aggiungi altro</h2>${addForm('Per esempio vino, ghiaccio, tovaglioli')}</section></main>`;
 }
 /** L'immagine si prepara prima, così al tocco il telefono può aprire subito la condivisione. */
 let card = null;
@@ -553,7 +587,7 @@ function setInfo(x) { info = { ...info, ...x }; if (!store(INFO, info)) say('Il 
 
 // ---- Disegno ----
 
-const VIEWS = { menu: menuView, ricette: recipesView, spesa: shoppingView, dispensa: pantryView, scegli: pickView, piatto: dishView, ricetta: recipeView, nuova: editView, modifica: editView, importa: importView, quanto: buyView, scorta: stockView, consumabile: stapleView, valori: foodView, copia: backupView, idee: ideasView, condividi: shareView, 'menu-salvati': menusView, 'menu-salvato': menuDetail, impostazioni: settingsView, cene: dinnersView, cena: dinnerView, 'cena-scegli': dinnerPick, 'cena-piatto': dinnerDish, 'cena-spesa': dinnerShop, 'cena-invito': dinnerCard };
+const VIEWS = { menu: menuView, ricette: recipesView, spesa: shoppingView, dispensa: pantryView, scegli: pickView, piatto: dishView, ricetta: recipeView, nuova: editView, modifica: editView, importa: importView, quanto: buyView, cocktail: cocktailView, cucina: cookView, scorta: stockView, consumabile: stapleView, valori: foodView, copia: backupView, idee: ideasView, condividi: shareView, 'menu-salvati': menusView, 'menu-salvato': menuDetail, impostazioni: settingsView, cene: dinnersView, cena: dinnerView, 'cena-scegli': dinnerPick, 'cena-piatto': dinnerDish, 'cena-spesa': dinnerShop, 'cena-invito': dinnerCard };
 function html() {
   if (blocked) return `${header('Menù e spesa')}<main><p>${E(blocked)}</p>${btn('Salva il file dei dati', 'rescue')}${newVersion ? btn('Aggiorna', 'upgrade', undefined, 'go') : ''}</main>`;
   const p = parts(), name = Object.hasOwn(VIEWS, p[0]) ? p[0] : tab;
@@ -588,16 +622,16 @@ function refresh() {
 
 const setOffset = d => { offset = Math.round(L.daysBetween(L.monday(), L.monday(0, d)) / 7); weekday = L.weekday(d); };
 function put(dish) {
-  const [, key, slot] = parts(), n = L.dishes(data, key, slot).length, r = L.recipe(data, dish.recipe);
+  const [, key, slot] = parts(), r = L.recipe(data, dish.recipe);
   if (slot === OUT) { dish.portions = Math.max(1, r.portions); dish.whole = false; }
-  // La prima volta si apre il piatto per scegliere se cucinarlo intero; poi l'app ricorda la scelta.
-  const first = r && r.whole === null && r.portions > 1 && slot !== OUT, choice = r && !dish.leftover && L.parseLines(r.ingredients).some(a => a.length > 1);
+  // Si torna subito al menù: porzioni e alternative si cambiano toccando il piatto. Di solito si cucina la ricetta intera.
+  const first = r && r.whole === null && r.portions > 1 && slot !== OUT;
   const change = d => { if (first) L.recipe(d, r.id).whole = true; L.addDish(d, key, slot, dish); };
   const before = JSON.stringify(data);
   change(data);
   saved = store(KEY, data);
   say(slot === OUT ? 'Aggiunto alla spesa' : 'Aggiunto al menù', before);
-  if (choice || first) swap('piatto', key, slot, n); else back();
+  back();
 }
 /** Cambia i dati e poi torna indietro, senza ridisegnare la schermata che si chiude. */
 function finish(message, change) {
@@ -633,7 +667,7 @@ const A = {
   putRest(v) { const [, key, slot] = parts(), b = L.leftoversFor(data, key, slot).filter(x => matches(L.recipe(data, x.recipe), st().q))[v]; put({ recipe: b.recipe, leftover: true, choices: [...b.choices] }); },
   putText() { put({ text: st().q.trim() }); },
   portions(v) {
-    if (parts()[0] === 'ricetta') { st().portions = Math.max(1, Math.min(99, st().portions + +v)); render(); return; }
+    if (['ricetta', 'cucina'].includes(parts()[0])) { st().portions = Math.max(1, Math.min(99, st().portions + +v)); render(); return; }
     setDish((x, d) => { const top = x.cooked ? L.cookedPortions(x, L.recipe(d, x.recipe)) : 99; x.portions = Math.max(1, Math.min(top, x.portions + +v)); });
   },
   whole(v) { setDish((x, d) => { x.whole = !!v; L.recipe(d, x.recipe).whole = !!v; }); },
@@ -679,9 +713,8 @@ const A = {
   selectAll() { const s = st(); s.sel = s.sel.length === data.recipes.length ? [] : data.recipes.map(r => r.id); render(); },
   /** Compra gli ingredienti di una ricetta senza metterla in un pasto. */
   shopRecipe(v) {
-    const r = L.recipe(data, v), k = L.monday(Math.max(0, offset)), n = L.dishes(data, k, OUT).length;
+    const r = L.recipe(data, v), k = L.monday(Math.max(0, offset));
     update(`Nella spesa ${offset > 0 ? range(k) : 'di questa settimana'}`, d => L.addDish(d, k, OUT, { recipe: v, portions: st().portions || Math.max(1, r.portions) }));
-    if (L.parseLines(r.ingredients).some(a => a.length > 1)) go('piatto', k, OUT, n);
   },
   async paste() {
     try { st().text = await navigator.clipboard.readText(); render(); } catch { say('Tieni premuto nel riquadro e scegli Incolla'); $('#text')?.focus(); }
@@ -712,9 +745,18 @@ const A = {
   have(v) { update(`Segnato: ${v} in casa`, d => L.setStaple(d, v, 0)); },
   need(v) { update('Aggiunto alla spesa', d => L.setStaple(d, v, 1)); },
   haveAll() { const l = L.toCheck(data, weekKey()); update('Segnati tutti in casa', d => l.forEach(s => L.setStaple(d, s.name, 0))); },
-  storeBought() { update('Messo in dispensa', d => L.storeBought(d, weekKey())); },
-  dropExtra(v) { update('Tolto dalla lista', d => { const o = extrasOf(d); o.extras = o.extras.filter(e => e.id !== v); }); },
-  clearExtras() { update('Articoli presi tolti', d => { d.extras = d.extras.filter(e => !e.done); }); },
+  storeBought() { filter = ''; update('Messo in dispensa', d => L.storeBought(d, weekKey())); },
+  storeAll() { filter = ''; update('Preso tutto: messo in dispensa', d => { L.takeAll(d, weekKey()); L.storeBought(d, weekKey()); }); },
+  again(v) { const o = data.often.find(x => x.name === v); update('Aggiunto alla lista', d => d.extras.push({ id: L.newId(), text: o.text, done: false, dep: o.dep })); },
+  cookStart(v) { go('cucina', v, st().portions || ''); },
+  nowChoose(v) { const [all, one] = JSON.parse(v), s = st(); s.choices = [...s.choices.filter(c => !all.includes(c)), one]; render(); },
+  buyMissing() { const s = st(), r = L.recipe(data, parts()[1]); let n = 0; update('', d => { n = L.buyMissing(d, r, s.portions, s.choices); }); say(n ? `${count(n, 'cosa aggiunta', 'cose aggiunte')} alla lista` : 'Sono già nella lista'); },
+  cookNow() { const s = st(), r = L.recipe(data, parts()[1]); finish('Tolto dalla dispensa quello che hai usato', d => { L.cookNow(d, r, s.portions, s.choices); }); },
+  classics() { const l = L.newCocktails(data); update(count(l.length, 'cocktail aggiunto', 'cocktail aggiunti'), d => l.forEach(r => L.saveRecipe(d, r))); },
+  useAs(v) { if (v) offset = 0; setInfo({ list: !!v }); if (TABS.includes(parts()[0])) swap(v ? 'spesa' : 'menu'); },
+  moveCellar(v) { const { name } = data.pantry[v], to = !L.inCellar(data, name); finish(to ? 'Spostato in cantina' : 'Spostato fra le scorte', d => { d.deps[low(name)] = to ? L.CELLAR : 'Dispensa'; }); },
+  dropExtra(v) { update('Tolto dalla lista', d => { const o = extrasOf(d); if (o === d) L.dropExtra(d, v); else o.extras = o.extras.filter(e => e.id !== v); }); },
+  clearExtras() { update('Articoli presi tolti', d => L.clearExtras(d)); },
   share() {
     const text = groupsOf(shoppingLines(listKey()).lines.filter(x => !x.done)).map(([d, l]) => d + '\n' + l.map(x => `- ${x.name}${x.qty ? ': ' + x.qty : ''}`).join('\n')).join('\n\n');
     sendText(text, 'Lista copiata');
@@ -750,6 +792,7 @@ const C = {
       else { const t = L.editTicked(d, listKey()), i = L.listItems(d, listKey()).find(x => x.key === id); if (on) t[id] = i.buy ?? 0; else delete t[id]; }
     });
   },
+  cooked(v, el) { const [key, slot, i] = slotOf(v); update(el.checked ? 'Cucinato: tolto dalla dispensa' : 'Rimesso in dispensa', d => el.checked ? L.cook(d, key, slot, i) : L.uncook(d, key, slot, i)); },
   dinnerPick(v) { A.dinnerToggle(v); },
   select(v, el) { const s = st(); s.sel = el.checked ? [...s.sel, v] : s.sel.filter(x => x !== v); render(); },
   dep(v, el) { update(null, d => { d.deps[v] = el.value; }); },
@@ -767,7 +810,7 @@ const bad = id => { st().bad = id; render(); };
 const F = {
   saveMenu() { const n = (st().menuName || '').trim(); if (!n) return; st().menuName = ''; update('Menù salvato', d => L.saveMenu(d, n, weekKey())); },
   renameMenu() { const n = (st().menuName || '').trim(), id = parts()[1]; if (n) update('Menù rinominato', d => { d.menus.find(m => m.id === id).name = n; }); },
-  addExtra() { const s = st(), t = (s.extra || '').trim(); if (!t) return; const dep = s.dep || null; s.extra = ''; s.dep = null; update('Aggiunto alla lista', d => extrasOf(d).extras.push({ id: L.newId(), text: t, done: false, dep })); },
+  addExtra() { const s = st(), l = L.splitItems(s.extra || ''); if (!l.length) return; const dep = l.length === 1 && s.dep || null; s.extra = ''; s.dep = null; update(l.length === 1 ? 'Aggiunto alla lista' : `${l.length} cose aggiunte alla lista`, d => l.forEach(t => extrasOf(d).extras.push({ id: L.newId(), text: t, done: false, dep }))); },
   had() {
     const [, key, name] = parts(), a = L.parseAmount(st().had || ''), i = wanted(key, name), q = a && i && L.convert(data, name, a.qty, a.unit, i.unit);
     if (q) finish('Segnato nel carrello', d => { L.editTicked(d, key)[i.key] = q; }); else bad('had');
@@ -782,8 +825,12 @@ const F = {
     const l = L.parseLines(st().stock || '').map(a => a[0]);
     if (!l.length) return;
     st().stock = '';
-    const spice = staples === 2;
-    update(staples ? spice ? 'Aggiunto alle spezie' : 'Aggiunto ai consumabili' : 'Aggiunto alla dispensa', d => l.forEach(i => staples ? L.makeStaple(d, i.name, spice) : L.addStock(d, i)));
+    const spice = staples === 2, cellar = staples === CANTINA;
+    update(cellar ? 'Aggiunto in cantina' : staples ? spice ? 'Aggiunto alle spezie' : 'Aggiunto ai consumabili' : 'Aggiunto alla dispensa', d => l.forEach(i => {
+      if (staples && !cellar) return L.makeStaple(d, i.name, spice);
+      if (cellar && !L.inCellar(d, i.name)) d.deps[low(i.name)] = L.CELLAR;
+      L.addHome(d, i);
+    }));
   },
   left() {
     const n = +parts()[1], t = st().left.trim(), a = L.parseAmount(t);

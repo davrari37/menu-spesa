@@ -1,11 +1,14 @@
 // Regole dell'app: le stesse della versione Android, con lo stesso formato dei dati.
 // Le funzioni che ricevono `d` lavorano sui dati e, dove indicato, li modificano.
-import { FOODS, DEPS, GUESS, PACKS, STAPLES, UNITS, SAME, FAMILIES, NOT_SWAP, NOT_SPICE } from './tabelle.js';
+import { FOODS, DEPS, GUESS, PACKS, STAPLES, UNITS, SAME, FAMILIES, NOT_SWAP, NOT_SPICE, COCKTAILS } from './tabelle.js';
 
-export const SCHEMA = 4;
+export const SCHEMA = 5;
 export const MEALS = ['Colazione', 'Pranzo', 'Cena'];
-/** Categorie delle ricette: i pasti del menù, più i dolci. */
-export const KINDS = [...MEALS, 'Dolci'];
+/** Categorie delle ricette: i pasti del menù, più i dolci e i cocktail. */
+export const KINDS = [...MEALS, 'Dolci', 'Cocktail'];
+export const SWEET = 3, DRINK = 4;
+/** Reparto delle cose che stanno in cantina invece che fra le scorte. */
+export const CELLAR = 'Vini e liquori';
 /** Pasto speciale: ricette da comprare e cucinare fuori dal menù. */
 export const OUT = 'x';
 /** Portate di una cena. */
@@ -30,7 +33,7 @@ export const showDate = (k, o) => new Date(utc(k)).toLocaleDateString('it-IT', {
 // ---- Dati ----
 
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
-export const emptyData = () => ({ version: SCHEMA, recipes: [], weeks: {}, templates: {}, extras: [], deps: {}, pantry: [], foods: {}, staples: [], counted: [], packs: {}, menus: [], dinners: [] });
+export const emptyData = () => ({ version: SCHEMA, recipes: [], weeks: {}, templates: {}, extras: [], deps: {}, pantry: [], foods: {}, staples: [], counted: [], packs: {}, menus: [], dinners: [], often: [] });
 
 const list = x => Array.isArray(x) ? x : [];
 const map = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
@@ -58,7 +61,7 @@ export function readData(x) {
     pantry: list(x.pantry).map(s => ({ qty: null, unit: '', ...s })),
     menus: list(x.menus).map(m => ({ id: newId(), name: '', ...m, dishes: slots(m.dishes) })),
     dinners: list(x.dinners).map(newDinner),
-    staples: list(x.staples).map(newStaple), counted: list(x.counted),
+    staples: list(x.staples).map(newStaple), counted: list(x.counted), often: list(x.often).filter(o => o?.name).map(o => ({ text: o.name, dep: null, times: 1, last: '', ...o })),
   };
 }
 
@@ -75,6 +78,8 @@ export function settle(d, day = today()) {
   const names = [...new Set(d.pantry.map(s => s.name).filter(n => isStaple(d, n)))];
   d.pantry = d.pantry.filter(s => !names.includes(s.name));
   names.forEach(n => setStaple(d, n, 0, day));
+  // In cantina si conta a bottiglie.
+  if (d.pantry.some(s => s.unit === 'ml' && s.qty !== null && inCellar(d, s.name))) { const l = d.pantry; d.pantry = []; l.forEach(s => addStock(d, s)); }
   return d;
 }
 
@@ -126,6 +131,7 @@ const compile = rows => rows.map(([e, ...rest]) => [new RegExp(e), rest]);
 const RE_FOODS = compile(FOODS), RE_PACKS = compile(PACKS), RE_GUESS = GUESS.map(([n, e]) => [new RegExp(e), n]), RE_STAPLES = new RegExp(STAPLES);
 export const guessDep = n => RE_GUESS.find(([re]) => re.test(fold(n)))?.[1] || 'Altro';
 export const dep = (d, n) => DEPS.includes(d.deps[n.toLowerCase()]) ? d.deps[n.toLowerCase()] : guessDep(n);
+export const inCellar = (d, n) => dep(d, n) === CELLAR;
 export const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
 // ---- Lettura degli ingredienti ----
@@ -202,9 +208,22 @@ function gramsPer(d, name, unit) {
     case 'cucchiaini': return oil ? 4 : 5;
     case 'spicchi': return name === 'aglio' ? 5 : piece && piece / 8;
     case 'fette': return name.includes('biscottat') ? 9 : 30;
-    default: return piece;
+    default: return piece ?? (inCellar(d, name) ? bottle(d, name) : null);
   }
 }
+/** Millilitri di una bottiglia. */
+const bottle = (d, name) => food(d, name)?.piece ?? guessFood(name)?.piece ?? 700;
+/** Quantità di una scorta come si legge; in cantina bottiglie intere più quella aperta. */
+export function stockText(d, s) {
+  if (s.qty === null) return "c'è";
+  if (s.unit || !inCellar(d, s.name)) return quantity(s.qty, s.unit);
+  const ml = Math.max(1, Math.round(s.qty * bottle(d, s.name))), size = Math.round(bottle(d, s.name)), n = Math.floor(ml / size), rest = ml - n * size;
+  return [n && (n === 1 ? '1 bottiglia' : n + ' bottiglie'), rest && quantity(rest, 'ml')].filter(Boolean).join(' + ');
+}
+/** La stessa quantità in una forma che si può correggere e rileggere. */
+export const stockEdit = (d, s) => s.qty === null ? '' : !s.unit && inCellar(d, s.name) && Math.abs(s.qty - Math.round(s.qty)) > .001 ? quantity(s.qty * bottle(d, s.name), 'ml') : quantity(s.qty, s.unit);
+/** Una bottiglia aperta scritta in millilitri diventa una parte di bottiglia. */
+export const asBottles = (d, s) => s.unit === 'ml' && s.qty !== null && inCellar(d, s.name) ? { ...s, qty: s.qty / bottle(d, s.name), unit: '' } : s;
 export function convert(d, name, q, from, to) {
   if (from === to) return q;
   const a = gramsPer(d, name, from), b = gramsPer(d, name, to);
@@ -312,12 +331,15 @@ export function removePack(d, name, s) { const p = packs(d, name); if (p) d.pack
 
 // ---- Scorte e spesa ----
 
-export function addStock(d, s) {
+export function addStock(d, x) {
+  const s = asBottles(d, x);
   const old = d.pantry.find(x => x.name === s.name && (x.unit === s.unit || x.qty === null || s.qty === null));
   if (!old) d.pantry.push({ ...s });
   else if (old.qty === null || s.qty === null) { old.qty = null; old.unit = ''; } else old.qty += s.qty;
 }
-const WATER = /^acqua( (calda|fredda|tiepida|bollente|naturale|di cottura))?$/;
+/** Mette in casa quello che si è scritto: di una bottiglia senza quantità se ne conta una. */
+export const addHome = (d, i) => addStock(d, i.qty === null && inCellar(d, i.name) ? { name: i.name, qty: 1, unit: '' } : i);
+const WATER = /^(acqua( (calda|fredda|tiepida|bollente|naturale|di cottura))?|(cubetti di )?ghiaccio( tritato| a cubetti)?)$/;
 
 /** Ingredienti ancora da cucinare in una settimana, sommati per nome e unità. */
 export const needs = (d, key) => gather(d, allDishes(d, key).filter(x => !x.cooked && !x.leftover).map(x => { const r = recipe(d, x.recipe); return r && [r, x.choices, cookedPortions(x, r)]; }));
@@ -354,7 +376,7 @@ function pantryServer(d) {
       const take = Math.min(have, need);
       left[n] *= 1 - take / have; need -= take; used = true;
     }
-    const home = 'in casa: ' + own.map(n => quantity(d.pantry[n].qty, d.pantry[n].unit)).join(' + ');
+    const home = 'in casa: ' + own.map(n => stockText(d, d.pantry[n])).join(' + ');
     return used ? { ...item, qty: Math.max(0, need), home, covered: need <= EPS } : { ...item, home };
   };
   return { left, serve };
@@ -444,10 +466,10 @@ const RE_FAMILIES = FAMILIES.map(([n, e]) => [new RegExp(e), n]), RE_NOT = new R
 export const family = n => { const f = fold(n); return RE_NOT.test(f) ? null : RE_FAMILIES.find(([re]) => re.test(f))?.[1] || null; };
 
 /** Ricette ordinate per quanto si possono fare con i residui; quello che manca si può sostituire o comprare. */
-export function suggest(d, current = monday()) {
+export function suggest(d, current = monday(), drinks = false) {
   const free = residues(d, current), names = [...new Set(free.map(s => s.name))];
   if (!free.length) return [];
-  return d.recipes.map(r => {
+  return d.recipes.filter(r => drinks ? r.meals.includes(DRINK) : !r.meals.length || r.meals.some(m => m !== DRINK)).map(r => {
     const o = { recipe: r, have: [], some: [], swap: [], miss: [] }, seen = new Set();
     for (const alt of parseLines(r.ingredients)) {
       const l = alt.filter(i => !isStaple(d, i.name) && !WATER.test(i.name));
@@ -485,16 +507,78 @@ export function storeBought(d, key, day = today(), current = monday()) {
     addStock(d, { name: i.name, qty: q === null || i.unit ? q : Math.ceil(q - 1e-9), unit: i.unit });
     delete ticked[i.key];
   }
+  const extras = d.extras.filter(e => e.done);
+  for (const e of extras) {
+    const i = extraItem(e);
+    if (goesHome(d, e)) { if (isStaple(d, i.name)) boughtStaple(d, i.name, day); else addHome(d, i); }
+  }
+  clearExtras(d, day);
+}
+
+// ---- Cose scritte a mano nella lista ----
+
+/** "latte, 2 kg patate, pane": una voce per ogni cosa, senza spezzare "1,5 l". */
+export const splitItems = text => text.replace(/(\d),(\d)/g, '$1\u0000$2').split(/[\n,;]/).map(s => s.replace(/\u0000/g, ',').trim()).filter(Boolean);
+export const extraItem = e => parseIngredient(e.text) || { name: e.text.trim().toLowerCase(), qty: null, unit: '' };
+export const extraDep = (d, e) => e.dep || dep(d, extraItem(e).name);
+/** Le cose da mangiare e da bere vanno in dispensa; detersivi e simili no. */
+export const goesHome = (d, e) => !['Casa e igiene', 'Altro'].includes(extraDep(d, e));
+/** Toglie dalla lista le cose prese, ricordando quante volte si comprano. Modifica `d`. */
+export function clearExtras(d, day = today()) {
+  for (const e of d.extras.filter(x => x.done)) {
+    const { name } = extraItem(e), old = d.often.find(o => o.name === name);
+    if (old) Object.assign(old, { text: e.text, dep: e.dep, times: old.times + 1, last: day });
+    else d.often.push({ name, text: e.text, dep: e.dep, times: 1, last: day });
+  }
+  d.extras = d.extras.filter(e => !e.done);
+  if (d.often.length > 80) d.often = byHabit(d.often).slice(0, 80);
+}
+const byHabit = l => [...l].sort((a, b) => b.times - a.times || (a.last < b.last ? 1 : a.last > b.last ? -1 : 0) || (a.name < b.name ? -1 : 1));
+/** Le cose comprate più spesso che non sono già nella lista. */
+export const frequent = (d, max = 8) => { const here = new Set(d.extras.map(e => extraItem(e).name)); return byHabit(d.often.filter(o => !here.has(o.name))).slice(0, max); };
+/** Chi toglie dalla lista una cosa non presa la vedrà proposta di meno. Modifica `d`. */
+export function dropExtra(d, id) {
+  const e = d.extras.find(x => x.id === id), o = e && !e.done && d.often.find(x => x.name === extraItem(e).name);
+  if (o) o.times--;
+  d.often = d.often.filter(x => x.times > 0);
+  d.extras = d.extras.filter(x => x.id !== id);
+}
+
+// ---- Cucinare senza menù ----
+
+/** Quello che serve per cucinare adesso una ricetta, con quello che c'è in casa. */
+export const cookNeeds = (d, r, portions, choices = []) => toBuy(d, gather(d, [[r, choices, portions]]).map(pantryServer(d).serve), {});
+/** Mette nella lista quello che manca, senza ripetere cose già scritte. Modifica `d`. */
+export function buyMissing(d, r, portions, choices = []) {
+  const here = new Set(d.extras.filter(e => !e.done).map(e => extraItem(e).name)), l = cookNeeds(d, r, portions, choices).filter(i => !i.covered && !here.has(i.name));
+  l.forEach(i => d.extras.push({ id: newId(), text: i.buy === null ? i.name : quantity(i.buy, i.unit, true) + ' ' + i.name, done: false, dep: null }));
+  return l.length;
+}
+/** Toglie dalle scorte gli ingredienti di una ricetta cucinata senza metterla nel menù. Modifica `d`. */
+export const cookNow = (d, r, portions, choices = []) => use(d, r, choices, portions);
+/** I cocktail classici che non sono ancora nel ricettario. */
+export const newCocktails = d => { const old = new Set(d.recipes.map(r => r.name.toLowerCase())); return parseRecipes(COCKTAILS).filter(r => !old.has(r.name.toLowerCase())).map(r => ({ ...r, meals: [DRINK] })); };
+
+/** Mette nel carrello tutta la lista, in un colpo solo. Modifica `d`. */
+export function takeAll(d, key, current = monday()) {
+  const ticked = editWeek(d, key).ticked;
+  for (const i of shopping(d, key, current)) if (!i.covered && !i.done) ticked[i.key] = i.buy ?? 0;
+  d.staples.filter(s => s.state).forEach(s => { s.cart = true; });
+  d.extras.forEach(e => { e.done = true; });
 }
 
 /** Segna un piatto come cucinato e toglie gli ingredienti dalle scorte, ricordando quanto ha tolto. Modifica `d`. */
 export function cook(d, key, slot, n) {
   const x = dishes(d, key, slot)[n], r = recipe(d, x?.recipe);
   if (!r || x.cooked || x.leftover) return;
+  x.used = use(d, r, x.choices, cookedPortions(x, r));
+  x.cooked = true;
+}
+function use(d, r, choices, portions) {
   const used = [];
-  for (const i of chosen(r, x.choices)) {
+  for (const i of chosen(r, choices)) {
     if (i.qty === null || isStaple(d, i.name)) continue;
-    let need = i.qty * cookedPortions(x, r) / size(r);
+    let need = i.qty * portions / size(r);
     for (const s of d.pantry) {
       if (s.name !== i.name || s.qty === null || need <= EPS) continue;
       const have = convert(d, s.name, s.qty, s.unit, i.unit);
@@ -505,7 +589,7 @@ export function cook(d, key, slot, n) {
     }
   }
   d.pantry = d.pantry.filter(s => s.qty === null || s.qty > EPS);
-  x.cooked = true; x.used = used;
+  return used;
 }
 export function uncook(d, key, slot, n) {
   const x = dishes(d, key, slot)[n];
@@ -596,7 +680,7 @@ export function parseRecipes(text) {
     const after = (s, m) => { const i = s.indexOf(m); return i < 0 ? '' : s.slice(i + m.length).replace(/^:/, ''); };
     const body = after(b, '\nIngredienti');
     return newRecipe({
-      name, meals: KINDS.flatMap((m, i) => field('Pasti').includes(m) || i === 3 && /\bdolc[ei]\b/i.test(field('Pasti')) ? [i] : []), portions: Math.max(1, int(field('Porzioni')) ?? 1), minutes: int(field('Minuti')),
+      name, meals: KINDS.flatMap((m, i) => field('Pasti').includes(m) || i === SWEET && /\bdolc[ei]\b/i.test(field('Pasti')) || i === DRINK && /\bcocktails?\b/i.test(field('Pasti')) ? [i] : []), portions: Math.max(1, int(field('Porzioni')) ?? 1), minutes: int(field('Minuti')),
       ingredients: body.split('\nPreparazione')[0].trim(), steps: after(body, '\nPreparazione').trim(),
     });
   }).filter(Boolean);
