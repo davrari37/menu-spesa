@@ -36,8 +36,8 @@ test('ingredienti, reparti, calorie e formati come su Android', () => {
     vicini(a.map(x => x.map(y => [y.name, n(y.qty), y.unit])), r.letta, r.riga);
     if (!i) continue;
     const p = L.packs(d, i.name);
-    vicini(senzaStime({ reparto: L.dep(d, i.name), kcal: L.guessFood(i.name)?.kcal ?? null, consumabile: L.isStaple(d, i.name), testo: L.quantity(i.qty, i.unit, true), famiglia: L.family(i.name), formati: p ? [...p.sizes, p.unit] : null }, i.name),
-      senzaStime({ reparto: r.reparto, kcal: r.kcal, consumabile: r.consumabile, testo: r.testo, famiglia: r.famiglia, formati: r.formati }, i.name), r.riga);
+    vicini(senzaStime({ reparto: L.dep(d, i.name), kcal: L.guessFood(i.name)?.kcal ?? null, consumabile: L.isStaple(d, i.name), testo: L.quantity(i.qty, i.unit, true), famiglia: L.family(i.name), spezia: L.isSpice(d, i.name), giorni: L.stapleDays(i.name), formati: p ? [...p.sizes, p.unit] : null }, i.name),
+      senzaStime({ reparto: r.reparto, kcal: r.kcal, consumabile: r.consumabile, testo: r.testo, famiglia: r.famiglia, spezia: r.spezia, giorni: r.giorni, formati: r.formati }, i.name), r.riga);
   }
 });
 
@@ -112,4 +112,49 @@ test('i colori si leggono bene in tutti i temi', () => {
     const c = t[m], n = NEUTRAL[m];
     for (const [a, b] of [['#ffffff', c.top], [c.accent, c.top], [INK, c.accent], [c.on, c.act], [c.act, n.bg], [c.act, n.box], [n.soft, n.bg], [n.soft, n.box]]) assert.ok(k(a, b) >= 4.5, `${id} ${m}: ${a} su ${b} = ${k(a, b).toFixed(2)}`);
   }
+});
+
+test('cene con più portate e spesa separata', () => {
+  const R = (id, ingredients, portions = 4) => ({ id, name: id, portions, ingredients });
+  const d = L.settle(L.readData({ version: 3, pantry: [{ name: 'pasta', qty: 700, unit: 'g' }, { name: 'uova', qty: 2, unit: '' }, { name: 'pepe' }], recipes: [
+    R('Carbonara', '400 g pasta\n4 uova\npepe q.b.'), R('Torta', '300 g farina\n4 uova', 8), R('Scelta', '400 g pollo oppure 400 g tofu'),
+  ], weeks: { [W]: { dishes: { '0-0': [{ recipe: 'Carbonara', whole: true, portions: 4 }] } } } }), DAY);
+  d.dinners.push(L.newDinner({ id: 'c', name: ' Festa ', guests: 8, scale: .5, date: '2026-12-31', dishes: [{ course: 4, recipe: 'Torta' }, { course: 1, recipe: 'Carbonara' }, { course: 2, recipe: 'Scelta', portions: 4, choices: ['tofu'], label: 'Tofu fritto' }, { course: 0, text: 'Olive' }] }));
+  const buy = () => Object.fromEntries(L.dinnerShopping(d, 'c', W, DAY).map(i => [i.name, [i.qty, i.covered]]));
+  // Mezze porzioni per 8 = 4 intere; il menù della settimana prende prima 400 g di pasta e le uova.
+  assert.deepEqual(buy(), { farina: [150, false], uova: [6, false], pasta: [100, false], tofu: [200, false] });
+  assert.deepEqual(L.dinnerStaples(d, 'c'), ['pepe']);
+  // La cena non tocca la spesa della settimana, ma le sue scorte non sono più "avanzate".
+  assert.deepEqual(L.shopping(d, W, W).filter(i => !i.covered).map(i => [i.name, i.qty]), [['uova', 2]]);
+  assert.equal(L.residues(d, W, DAY).some(s => s.name === 'pasta'), false);
+  d.dinners[0].pantry = false; assert.deepEqual(buy().pasta, [400, false]); d.dinners[0].pantry = true;
+  assert.deepEqual(L.dinnerMenu(d, d.dinners[0]), [['Antipasti', ['Olive']], ['Primi', ['Carbonara']], ['Secondi', ['Tofu fritto']], ['Dolci', ['Torta']]]);
+  assert.match(L.dinnerText(d, d.dinners[0]), /^🍽️ \*Festa\*\nGiovedì 31 dicembre\n\n\*Antipasti\*\n• Olive/);
+  // Comprata la pasta (500 g) e fatta la cena: dalla dispensa ne escono 300, ne restano 400 dal pacco.
+  const pasta = L.dinnerShopping(d, 'c', W, DAY).find(i => i.name === 'pasta'); d.dinners[0].ticked[pasta.key] = pasta.buy;
+  L.closeDinner(d, 'c', W, DAY);
+  assert.equal(d.pantry.filter(s => s.name === 'pasta').reduce((a, s) => a + s.qty, 0), 800);
+  assert.equal(d.pantry.find(s => s.name === 'uova').qty, 2);
+  assert.equal(L.pendingDinners(d, DAY).length, 0);
+  // Cancellando una ricetta il menù della cena resta leggibile.
+  L.deleteRecipe(d, 'Carbonara'); assert.equal(L.dinnerTitle(d, d.dinners[0].dishes[1]), 'Carbonara');
+});
+
+test('le cene danno gli stessi risultati di Android', () => {
+  const n = x => x === null ? null : Math.round(x * 1000) / 1000, vicini = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b, m);
+  for (const [k, r] of rif.cene.entries()) {
+    const d = L.readData(structuredClone(rif.dati)), c = d.dinners[k];
+    const items = () => L.dinnerShopping(d, c.id, W, DAY).map(i => [i.key, n(i.qty), n(i.buy), i.home || '', !!i.covered, i.done]);
+    vicini(items(), r.spesa, c.name); vicini(L.dinnerStaples(d, c.id), r.condimenti); assert.equal(L.dinnerText(d, c), r.testo);
+    for (const i of L.dinnerShopping(d, c.id, W, DAY)) if (!i.covered) c.ticked[i.key] = i.buy ?? 0;
+    vicini(items(), r.presa); L.closeDinner(d, c.id, W, DAY); vicini(d.pantry.map(s => [s.name, n(s.qty), s.unit]), r.dopo, c.name + ' dopo');
+  }
+});
+
+test('le spezie stanno a parte e durano di più', () => {
+  const d = L.settle(L.readData({ version: 3, recipes: [], staples: [{ name: 'origano', state: 1, next: '2027-01-10', days: 180 }, { name: 'olio', days: 30 }, { name: 'paprika', days: 60, next: '2027-01-10' }] }), DAY);
+  assert.deepEqual(['origano', 'paprika', 'olio', 'sale', 'aceto', 'cumino'].map(n => L.isSpice(d, n)), [true, true, false, false, false, true]);
+  assert.deepEqual(d.staples.map(s => [s.days, s.next]), [[365, '2027-07-14'], [30, null], [60, '2027-01-10']]);
+  L.setSpice(d, 'olio', true, DAY); assert.equal(L.isSpice(d, 'olio'), true); assert.equal(L.staple(d, 'olio').days, 365);
+  L.setSpice(d, 'olio', false, DAY); assert.equal(L.staple(d, 'olio').days, 30);
 });

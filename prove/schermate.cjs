@@ -71,8 +71,8 @@ const server = http.createServer((q, a) => {
     await tap(p, 'Metti in dispensa quello che ho preso');
     await tap(p, 'Dispensa'); await has(p, '1 kg'); await p.getByLabel('Cosa hai in casa').fill('300 g riso'); await p.keyboard.press('Enter'); await shot(p, 'dispensa');
     await tap(p, 'Riso 300 g'); await p.getByLabel('Quantità in casa').fill('2 kg'); await tap(p, 'Salva'); await has(p, '2 kg');
-    await tap(p, 'Consumabili'); await shot(p, 'consumabili'); await tap(p, 'paprika: Sta finendo'); await tap(p, 'Annulla');
-    await tap(p, 'paprika: Finito'); await tap(p, /^Olio/); await tap(p, '2 mesi'); await shot(p, 'consumabile'); await tap(p, 'L\'ho comprato oggi');
+    await tap(p, 'Consumabili'); await shot(p, 'consumabili'); await tap(p, 'Spezie'); await shot(p, 'spezie'); await tap(p, 'paprika: Sta finendo'); await tap(p, 'Annulla');
+    await tap(p, 'paprika: Finito'); await tap(p, 'Consumabili'); await tap(p, /^Olio/); await tap(p, '2 mesi'); await shot(p, 'consumabile'); await tap(p, 'L\'ho comprato oggi');
     await tap(p, 'Spesa'); await has(p, 'Paprika');
     await tap(p, 'Menù'); await tap(p, /^Pulled .*ne avanzano 2/s); await tap(p, 'L\'ho cucinato'); await has(p, 'cucinato ✓');
     let d = await data(p);
@@ -101,6 +101,33 @@ const server = http.createServer((q, a) => {
     await tap(p, 'Impostazioni'); await tap(p, 'Nascondi'); await tap(p, 'Blu notte'); await tap(p, 'Scuro'); await shot(p, 'impostazioni');
     await p.reload(); assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('header')).backgroundColor), 'rgb(24, 34, 64)'); checks++;
     await tap(p, 'Indietro'); assert.equal(await p.getByRole('button', { name: 'Primo turno' }).count(), 0); checks++; await shot(p, 'notte');
+    // Preferite
+    await tap(p, 'Ricette'); await tap(p, /^Torta/); await tap(p, 'Preferita'); await tap(p, 'Indietro'); await tap(p, '★ Preferite'); await has(p, '★');
+    assert.equal(await p.locator('ul .item').count(), 1); checks++; await shot(p, 'preferite'); await tap(p, 'Tutte');
+    // Una cena con gli amici
+    await tap(p, 'Menù'); await tap(p, 'Impostazioni'); await tap(p, 'Vino rosso'); await tap(p, 'Chiaro'); await tap(p, 'Indietro');
+    await tap(p, 'Cene'); await tap(p, 'Nuova cena');
+    for (const [c, l] of [['Antipasti', ['Frittata']], ['Primi', ['Pasta al pomodoro']], ['Secondi', ['Pulled pork di prova', 'Pollo o tofu']], ['Dolci', ['Torta']]]) {
+      await tap(p, 'Aggiungi a ' + c); for (const n of l) await p.getByRole('checkbox', { name: n }).check();
+      if (c === 'Antipasti') { await p.getByLabel(/^Cerca/).fill('Olive e taralli'); await tap(p, /^Aggiungi solo/); await has(p, /Scelti: Frittata, Olive/); await shot(p, 'cena-scegli'); }
+      await tap(p, 'Fatto');
+    }
+    await tap(p, 'Più persone'); await tap(p, 'Più persone'); await tap(p, 'Assaggi');
+    await p.getByLabel('Nome').fill('Cena di Capodanno'); await p.getByLabel('Data').fill('2026-12-31'); await p.getByLabel(/^Messaggio/).fill('Vi aspetto alle 20:30!'); await p.getByLabel(/^Messaggio/).blur();
+    await has(p, 'Giovedì 31 dicembre, 8 persone'); await p.evaluate(() => scrollTo(0, 0)); await shot(p, 'cena');
+    d = await data(p); assert.equal(d.dinners[0].dishes.length, 6); assert.equal(d.dinners[0].scale, .5); checks += 2;
+    await tap(p, /^Pollo o tofu/); await tap(p, 'Tofu'); await tap(p, 'Meno persone'); await p.getByLabel('Nome nel menù').fill('Tofu croccante'); await p.getByLabel('Nome nel menù').blur(); await has(p, 'Per tutti e 8'); await shot(p, 'cena-piatto'); await tap(p, 'Indietro'); await has(p, /per 7 · con tofu/);
+    await tap(p, 'Lista della spesa'); await has(p, 'Controlla di avere'); await p.getByLabel(/^Per esempio vino/).fill('Prosecco'); await p.keyboard.press('Enter'); await has(p, 'Prosecco'); await p.evaluate(() => scrollTo(0, 0)); await shot(p, 'cena-spesa');
+    const week = JSON.stringify((await data(p)).weeks); await p.locator('main input[type=checkbox]').first().check(); d = await data(p);
+    assert.equal(JSON.stringify(d.weeks), week); assert.equal(Object.keys(d.dinners[0].ticked).length + d.dinners[0].extras.filter(e => e.done).length, 1); assert.equal(d.dinners[0].extras.length, 1); checks += 3;
+    await tap(p, 'Indietro'); await tap(p, 'Manda il menù'); await shot(p, 'cena-invito');
+    if (OUT) fs.writeFileSync(path.join(OUT, 'cartolina.png'), Buffer.from((await p.locator('img.card').getAttribute('src')).split(',')[1], 'base64'));
+    await tap(p, 'Scuro'); if (OUT) fs.writeFileSync(path.join(OUT, 'cartolina-scura.png'), Buffer.from((await p.locator('img.card').getAttribute('src')).split(',')[1], 'base64'));
+    await tap(p, 'Manda come testo'); const menu = await p.evaluate(() => navigator.clipboard.readText());
+    assert.equal(menu, '🍽️ *Cena di Capodanno*\nGiovedì 31 dicembre\n\n*Antipasti*\n• Frittata\n• Olive e taralli\n\n*Primi*\n• Pasta al pomodoro\n\n*Secondi*\n• Pulled pork di prova\n• Tofu croccante\n\n*Dolci*\n• Torta\n\n_Vi aspetto alle 20:30!_'); checks++;
+    const got = p.waitForEvent('download'); await tap(p, 'Manda l\'immagine'); assert.equal((await got).suggestedFilename(), 'menu-cena.png'); checks++;
+    await tap(p, 'Indietro'); await tap(p, 'Indietro'); await tap(p, 'Indietro'); await tap(p, 'Spesa'); await p.getByText('Spesa per «Cena di Capodanno»').scrollIntoViewIfNeeded(); await shot(p, 'spesa-con-cena');
+    await tap(p, /^Spesa per «Cena/); await tap(p, 'Indietro'); await tap(p, 'Menù'); await tap(p, 'Cene'); await tap(p, /^Cena di Cap/); await tap(p, 'Cena fatta'); await has(p, 'Già fatte'); await shot(p, 'cene');
     await ctx.close();
 
     // 2. Una copia fatta con l'app Android, tema scuro, schermo piccolo

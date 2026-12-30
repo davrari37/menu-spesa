@@ -1,13 +1,16 @@
 // Regole dell'app: le stesse della versione Android, con lo stesso formato dei dati.
 // Le funzioni che ricevono `d` lavorano sui dati e, dove indicato, li modificano.
-import { FOODS, DEPS, GUESS, PACKS, STAPLES, UNITS, SAME, FAMILIES, NOT_SWAP } from './tabelle.js';
+import { FOODS, DEPS, GUESS, PACKS, STAPLES, UNITS, SAME, FAMILIES, NOT_SWAP, NOT_SPICE } from './tabelle.js';
 
-export const SCHEMA = 3;
+export const SCHEMA = 4;
 export const MEALS = ['Colazione', 'Pranzo', 'Cena'];
 /** Categorie delle ricette: i pasti del menù, più i dolci. */
 export const KINDS = [...MEALS, 'Dolci'];
 /** Pasto speciale: ricette da comprare e cucinare fuori dal menù. */
 export const OUT = 'x';
+/** Portate di una cena. */
+export const COURSES = ['Antipasti', 'Primi', 'Secondi', 'Contorni', 'Dolci', 'Da bere'];
+export const SCALES = [[1, 'Intere'], [.75, 'Un po\' ridotte'], [.5, 'Assaggi']];
 export const DAYS = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
 export const SHIFTS = ['Nessun turno', 'Primo turno', 'Secondo turno'];
 export const STATES = ["Ce n'è", 'Sta finendo', 'Finito'];
@@ -27,14 +30,18 @@ export const showDate = (k, o) => new Date(utc(k)).toLocaleDateString('it-IT', {
 // ---- Dati ----
 
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
-export const emptyData = () => ({ version: SCHEMA, recipes: [], weeks: {}, templates: {}, extras: [], deps: {}, pantry: [], foods: {}, staples: [], counted: [], packs: {}, menus: [] });
+export const emptyData = () => ({ version: SCHEMA, recipes: [], weeks: {}, templates: {}, extras: [], deps: {}, pantry: [], foods: {}, staples: [], counted: [], packs: {}, menus: [], dinners: [] });
 
 const list = x => Array.isArray(x) ? x : [];
 const map = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
 const values = (o, f) => Object.fromEntries(Object.entries(map(o)).map(([k, v]) => [k, f(v)]));
 export const newDish = o => ({ recipe: null, text: null, portions: 1, whole: false, leftover: false, choices: [], cooked: false, used: [], ...o });
-export const newRecipe = o => ({ id: newId(), name: '', meals: [], minutes: null, portions: 1, ingredients: '', steps: '', whole: null, ...o });
-const newStaple = o => ({ state: 0, bought: null, next: null, days: stapleDays(o.name), cart: false, ...o });
+export const newRecipe = o => ({ id: newId(), name: '', meals: [], minutes: null, portions: 1, ingredients: '', steps: '', whole: null, favorite: false, ...o });
+const newStaple = o => ({ state: 0, bought: null, next: null, days: o.spice ? 365 : stapleDays(o.name), cart: false, spice: null, ...o });
+/** Una cena con più portate e la sua lista della spesa. `portions` null vuol dire una porzione per ogni persona. */
+export const newDinner = o => ({ id: newId(), name: 'Cena con amici', date: null, note: '', guests: 6, scale: 1, pantry: true, done: false, ticked: {}, ...o,
+  extras: list(o.extras).map(e => ({ id: newId(), done: false, dep: null, ...e })), dishes: list(o.dishes).map(newDinnerDish) });
+export const newDinnerDish = o => ({ course: 0, recipe: null, text: null, label: null, portions: null, choices: [], ...o });
 const slots = o => values(o, l => list(l).map(newDish));
 
 /** Completa i campi mancanti. Lancia un errore se non sono dati di questa app. */
@@ -50,6 +57,7 @@ export function readData(x) {
     deps: { ...map(x.deps) }, foods: { ...map(x.foods) }, packs: { ...map(x.packs) },
     pantry: list(x.pantry).map(s => ({ qty: null, unit: '', ...s })),
     menus: list(x.menus).map(m => ({ id: newId(), name: '', ...m, dishes: slots(m.dishes) })),
+    dinners: list(x.dinners).map(newDinner),
     staples: list(x.staples).map(newStaple), counted: list(x.counted),
   };
 }
@@ -61,6 +69,8 @@ export function settle(d, day = today()) {
     Object.values(d.templates).forEach(up);
     for (const [k, w] of Object.entries(d.weeks)) if (k >= monday(0, day)) up(w.dishes);
   }
+  // Le spezie ora si controllano dopo un anno invece che dopo sei mesi.
+  if (d.version < 4) d.staples.filter(s => s.days === 180 && isSpice(d, s.name)).forEach(s => { s.days = 365; if (s.next) s.next = addDays(s.next, 185); });
   d.version = SCHEMA;
   const names = [...new Set(d.pantry.map(s => s.name).filter(n => isStaple(d, n)))];
   d.pantry = d.pantry.filter(s => !names.includes(s.name));
@@ -99,6 +109,9 @@ export function saveRecipe(d, r) {
   if (i < 0) d.recipes.push(r); else d.recipes[i] = r;
 }
 export function deleteRecipe(d, id) {
+  // Nelle cene resta il nome del piatto, così i menù passati si leggono ancora.
+  const name = recipe(d, id)?.name;
+  d.dinners.flatMap(c => c.dishes).filter(x => x.recipe === id).forEach(x => { x.recipe = null; x.text = name; });
   const clean = o => { for (const k in o) { o[k] = o[k].filter(x => x.recipe !== id); if (!o[k].length) delete o[k]; } };
   d.recipes = d.recipes.filter(r => r.id !== id);
   Object.values(d.weeks).forEach(w => clean(w.dishes));
@@ -307,15 +320,14 @@ export function addStock(d, s) {
 const WATER = /^acqua( (calda|fredda|tiepida|bollente|naturale|di cottura))?$/;
 
 /** Ingredienti ancora da cucinare in una settimana, sommati per nome e unità. */
-export function needs(d, key) {
+export const needs = (d, key) => gather(d, allDishes(d, key).filter(x => !x.cooked && !x.leftover).map(x => { const r = recipe(d, x.recipe); return r && [r, x.choices, cookedPortions(x, r)]; }));
+function gather(d, rows) {
   const out = new Map();
-  for (const x of allDishes(d, key)) {
-    const r = recipe(d, x.recipe);
-    if (!r || x.cooked || x.leftover) continue;
-    for (const i of chosen(r, x.choices)) {
+  for (const [r, choices, portions] of rows.filter(Boolean)) {
+    for (const i of chosen(r, choices)) {
       // I condimenti hanno la loro sezione; l'acqua del rubinetto non si compra.
       if (isStaple(d, i.name) || WATER.test(i.name)) continue;
-      let unit = i.unit, q = i.qty === null ? null : i.qty * cookedPortions(x, r) / size(r);
+      let unit = i.unit, q = i.qty === null ? null : i.qty * portions / size(r);
       const p = packs(d, i.name)?.unit;
       if (q !== null && p !== undefined) { const c = convert(d, i.name, q, unit, p); if (c !== null) { q = c; unit = p; } }
       const k = i.name + '|' + (q === null ? 'qb' : unit), old = out.get(k);
@@ -328,7 +340,8 @@ export function needs(d, key) {
 
 /** Quello che serve meno quello che c'è in casa. Le settimane si servono in ordine: una scorta non conta due volte. */
 export const shopping = (d, key, current = monday()) => serveWeeks(d, key, current).items;
-function serveWeeks(d, key, current) {
+/** Toglie le scorte dalle cose che servono, ricordando quello che resta. */
+function pantryServer(d) {
   const left = d.pantry.map(s => s.qty);
   const serve = item => {
     const own = d.pantry.map((s, n) => n).filter(n => d.pantry[n].name === item.name);
@@ -344,23 +357,84 @@ function serveWeeks(d, key, current) {
     const home = 'in casa: ' + own.map(n => quantity(d.pantry[n].qty, d.pantry[n].unit)).join(' + ');
     return used ? { ...item, qty: Math.max(0, need), home, covered: need <= EPS } : { ...item, home };
   };
+  return { left, serve };
+}
+function serveWeeks(d, key, current) {
+  const { left, serve } = pantryServer(d), { ticked } = week(d, key);
   if (key >= current) Object.keys(d.weeks).filter(k => k >= current && k < key).sort().forEach(k => needs(d, k).forEach(serve));
-  const ticked = week(d, key).ticked;
-  const items = needs(d, key).map(serve).map(i => {
+  return { items: toBuy(d, needs(d, key).map(serve), ticked), left };
+}
+/** Aggiunge confezioni e spunte alle cose che servono. */
+function toBuy(d, items, ticked) {
+  return items.map(i => {
     const had = ticked[i.key], p = packs(d, i.name);
     const l = !p || i.covered || i.qty === null || i.unit !== p.unit ? [] : choosePacks(i.qty, p.sizes);
     return { ...i, packs: l, buy: l.length ? l.reduce((a, [s, n]) => a + s * n, 0) : i.qty, done: !i.covered && had !== undefined && (i.qty === null || i.qty <= had + EPS) };
   });
-  return { items, left };
 }
+
+// ---- Cene: tante portate in un solo pasto, con una spesa a parte ----
+
+export const dinner = (d, id) => d.dinners.find(c => c.id === id);
+export const dinnerPortions = (c, x) => (x.portions ?? c.guests) * c.scale;
+export const dinnerTitle = (d, x) => x.label || x.text || recipe(d, x.recipe)?.name || '';
+const dinnerNeeds = (d, c) => gather(d, c.dishes.map(x => { const r = recipe(d, x.recipe); return r && [r, x.choices, dinnerPortions(c, x)]; }));
+/** Cene ancora da fare, in ordine di data; quelle senza data vengono per ultime. */
+export const pendingDinners = (d, day = today()) => d.dinners.filter(c => !c.done && (!c.date || c.date >= day)).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : (a.date || '9') > (b.date || '9') ? 1 : 0);
+/** Spesa di una cena: dalla dispensa usa solo quello che non serve al menù settimanale né alle cene precedenti. */
+export function dinnerShopping(d, id, current = monday(), day = current) {
+  const c = dinner(d, id), { serve } = pantryServer(d);
+  let need = dinnerNeeds(d, c);
+  if (c.pantry) {
+    Object.keys(d.weeks).filter(k => k >= current).sort().forEach(k => needs(d, k).forEach(serve));
+    const before = pendingDinners(d, day);
+    for (const o of before.slice(0, Math.max(0, before.findIndex(o => o.id === id)))) { if (o.pantry) dinnerNeeds(d, o).forEach(serve); }
+    need = need.map(serve);
+  }
+  return toBuy(d, need, c.ticked);
+}
+/** Condimenti che servono alla cena: non hanno quantità, basta controllare che ci siano. */
+export const dinnerStaples = (d, id) => [...new Set(dinner(d, id).dishes.flatMap(x => { const r = recipe(d, x.recipe); return r ? chosen(r, x.choices) : []; }).map(i => i.name).filter(n => isStaple(d, n)))].sort((a, b) => a.localeCompare(b, 'it'));
+/** A cena fatta toglie dalla dispensa quello che è servito e ci mette il resto delle confezioni comprate. Modifica `d`. */
+export function closeDinner(d, id, current = monday(), day = current) {
+  const c = dinner(d, id), need = new Map(dinnerNeeds(d, c).map(i => [i.key, i.qty])), items = dinnerShopping(d, id, current, day);
+  for (const i of items) {
+    if (i.qty === null) continue;
+    let take = need.get(i.key) - i.qty;
+    for (const s of d.pantry) {
+      if (s.name !== i.name || s.qty === null || take <= EPS) continue;
+      const have = convert(d, s.name, s.qty, s.unit, i.unit);
+      if (have === null || have <= EPS) continue;
+      const t = Math.min(have, take);
+      s.qty -= s.qty * t / have; take -= t;
+    }
+    if (i.done && c.ticked[i.key] - i.qty > EPS) addStock(d, { name: i.name, qty: c.ticked[i.key] - i.qty, unit: i.unit });
+  }
+  d.pantry = d.pantry.filter(s => s.qty === null || s.qty > EPS);
+  c.done = true;
+}
+/** Le liste della spesa hanno una chiave: il lunedì della settimana oppure "cena-" e il codice della cena. */
+const DINNER = 'cena-';
+export const dinnerKey = id => DINNER + id;
+export const listItems = (d, key) => key.startsWith(DINNER) ? dinnerShopping(d, key.slice(DINNER.length), monday(), today()) : shopping(d, key);
+export const listTicked = (d, key) => key.startsWith(DINNER) ? dinner(d, key.slice(DINNER.length)).ticked : week(d, key).ticked;
+export const editTicked = (d, key) => key.startsWith(DINNER) ? listTicked(d, key) : editWeek(d, key).ticked;
+
+/** Il menù di una cena, portata per portata. */
+export const dinnerMenu = (d, c) => COURSES.map((n, i) => [n, c.dishes.filter(x => x.course === i).map(x => dinnerTitle(d, x))]).filter(([, l]) => l.length);
+export const dinnerDate = c => c.date ? cap(showDate(c.date, { weekday: 'long', day: 'numeric', month: 'long' })) : '';
+/** Messaggio per WhatsApp: gli asterischi diventano grassetto. */
+export const dinnerText = (d, c) => [`🍽️ *${c.name.trim()}*`, dinnerDate(c)].filter(Boolean).join('\n') + dinnerMenu(d, c).map(([n, l]) => `\n\n*${n}*\n` + l.map(x => '• ' + x).join('\n')).join('') + (c.note.trim() ? `\n\n_${c.note.trim()}_` : '');
+
 
 // ---- Cosa cucino con quello che avanza ----
 
 /** Quello che resta libero: le scorte non impegnate dal menù e l'avanzo delle confezioni di questa settimana. */
-export function residues(d, current = monday()) {
+export function residues(d, current = monday(), today = current) {
   const out = [], add = (name, qty, unit, buy) => { if (qty === null || qty > EPS) out.push({ name, qty, unit, buy }); };
-  const last = Object.keys(d.weeks).filter(k => k >= current).sort().pop() || current;
-  const { left } = serveWeeks(d, last, current);
+  const { left, serve } = pantryServer(d);
+  Object.keys(d.weeks).filter(k => k >= current).sort().forEach(k => needs(d, k).forEach(serve));
+  pendingDinners(d, today).filter(c => c.pantry).forEach(c => dinnerNeeds(d, c).forEach(serve));
   d.pantry.forEach((s, n) => add(s.name, left[n], s.unit, false));
   const { ticked } = week(d, current);
   for (const i of shopping(d, current, current)) if (!i.covered && i.qty !== null) add(i.name, (i.done ? ticked[i.key] : i.buy) - i.qty, i.unit, true);
@@ -447,8 +521,12 @@ export const ideaNote = o => [
 
 // ---- Consumabili: condimenti che si usano a occhio ----
 
+const RE_NOT_SPICE = new RegExp(NOT_SPICE);
+export const guessSpice = n => !RE_NOT_SPICE.test(fold(n));
+/** Le spezie sono consumabili che durano molto: hanno una sezione a parte. */
+export const isSpice = (d, n) => d.staples.find(s => s.name === n)?.spice ?? guessSpice(n);
 export const guessStaple = n => RE_STAPLES.test(fold(n)) && !n.includes('fresc');
-export const stapleDays = n => n.startsWith('olio') ? 30 : /^(aceto|zucchero|dado|senape|salsa di soia)/.test(n) ? 90 : 180;
+export const stapleDays = n => n.startsWith('olio') ? 30 : /^(aceto|zucchero|dado|senape|salsa di soia)/.test(n) ? 90 : guessStaple(n) && guessSpice(n) ? 365 : 180;
 export const isStaple = (d, n) => d.staples.some(s => s.name === n) || !d.counted.includes(n) && guessStaple(n);
 export const staple = (d, n) => d.staples.find(s => s.name === n) || newStaple({ name: n });
 export function editStaple(d, n) {
@@ -482,7 +560,16 @@ export function countInstead(d, n) {
   if (!d.counted.includes(n)) d.counted.push(n);
   if (have && !d.pantry.some(s => s.name === n)) d.pantry.push({ name: n, qty: null, unit: '' });
 }
-export function makeStaple(d, n) { d.pantry = d.pantry.filter(s => s.name !== n); setStaple(d, n, 0); }
+export function makeStaple(d, n, spice = null) {
+  d.pantry = d.pantry.filter(s => s.name !== n);
+  if (spice !== null && spice !== isSpice(d, n)) setSpice(d, n, spice);
+  setStaple(d, n, 0);
+}
+/** Sposta un prodotto fra consumabili e spezie. */
+export function setSpice(d, n, spice, day = today()) {
+  editStaple(d, n).spice = spice;
+  stapleEvery(d, n, spice ? 365 : guessSpice(n) ? 180 : stapleDays(n), day);
+}
 export const allStaples = d => [...new Set([...d.staples.map(s => s.name), ...d.recipes.flatMap(r => parseLines(r.ingredients).flat()).map(i => i.name).filter(n => isStaple(d, n))])].sort((a, b) => a.localeCompare(b, 'it')).map(n => staple(d, n));
 /** Consumabili usati nel menù della settimana di cui è ora di chiedere se ce n'è ancora. */
 export function toCheck(d, key, day = today()) {

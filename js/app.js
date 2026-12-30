@@ -2,9 +2,10 @@
 import * as L from './logica.js';
 import { DEPS, AI_REQUEST } from './tabelle.js';
 import { THEMES, INK } from './temi.js';
+import { drawCard } from './cartolina.js';
 
 const LINK = 'https://davrari37.github.io/menu-spesa/';
-const { MEALS, KINDS, OUT, DAYS, SHIFTS, STATES, cap, quantity } = L;
+const { MEALS, KINDS, OUT, DAYS, SHIFTS, STATES, COURSES, SCALES, cap, quantity } = L;
 const $ = q => document.querySelector(q);
 const E = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const low = s => s.toLowerCase();
@@ -72,7 +73,7 @@ function hush() { toast = null; $('#toast').innerHTML = ''; }
 // ---- Navigazione: ogni schermata è un indirizzo dopo #, così funziona anche il gesto "indietro" ----
 
 const TABS = ['menu', 'ricette', 'spesa', 'dispensa'];
-let tab = 'menu', kind = '', offset = 0, month = false, weekday = L.weekday(L.today()), filter = '', staples = false;
+let tab = 'menu', kind = '', offset = 0, month = false, weekday = L.weekday(L.today()), filter = '', staples = 0;
 let states = [], scrolls = [];
 const level = () => history.state?.n || 0;
 const parts = () => location.hash.replace(/^#\/?/, '').split('/').map(x => { try { return decodeURIComponent(x); } catch { return ''; } });
@@ -103,7 +104,7 @@ addEventListener('popstate', () => { states.length = Math.min(states.length, lev
 const ICONS = {
   back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', close: 'M6 6l12 12M18 6L6 18', add: 'M12 5v14M5 12h14', more: 'M12 5v.01M12 12v.01M12 19v.01',
   share: 'M12 3v12M8 7l4-4 4 4M5 12v8h14v-8', menu: 'M4 6h16v14H4zM4 11h16M8 3v4M16 3v4', ricette: 'M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14',
-  settings: 'M4 7h9M19 7h1M4 17h1M11 17h9M13 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5 17a3 3 0 1 0 6 0a3 3 0 1 0-6 0', spesa: 'M3 9h18l-2 11H5zM8 9l3-6M16 9l-3-6', dispensa: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6',
+  star: 'M12 4l2.5 5.1 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8z', settings: 'M4 7h9M19 7h1M4 17h1M11 17h9M13 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5 17a3 3 0 1 0 6 0a3 3 0 1 0-6 0', spesa: 'M3 9h18l-2 11H5zM8 9l3-6M16 9l-3-6', dispensa: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6',
 };
 const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
 const attrs = (a, v, x = '') => `data-a="${a}"${v === undefined ? '' : ` data-v="${E(v)}"`} ${x}`;
@@ -111,7 +112,8 @@ const btn = (label, a, v, cls = '', x = '') => `<button type="button" class="${c
 const ic = (name, label, a, v, cls = '') => `<button type="button" class="ic ${cls}" ${attrs(a, v)} aria-label="${E(label)}">${icon(name)}</button>`;
 const chip = (label, on, a, v, x = '') => btn(label, a, v, 'chip', `aria-pressed="${!!on}" ${x}`);
 const header = (title, right = '', below = '') => `<header><div class="bar"><h1 tabindex="-1">${E(title)}</h1>${right}</div>${below}</header>`;
-const sub = (title, right = '', below = '') => `<header class="sub"><div class="bar">${ic('back', 'Indietro', 'back')}<h1 tabindex="-1">${E(title)}</h1>${right}</div>${below}</header>`;
+const stepBy = (n, act, one, many, max = 99) => `<div class="step"><button type="button" ${attrs(act, -1)} aria-label="Meno ${many}" ${n <= 1 ? 'disabled' : ''}>−</button><b>${count(n, one, many)}</b><button type="button" ${attrs(act, 1)} aria-label="Più ${many}" ${n >= max ? 'disabled' : ''}>+</button></div>`;
+const sub = (title, right = '', below = '', id = '') => `<header class="sub"><div class="bar">${ic('back', 'Indietro', 'back')}<h1 tabindex="-1" ${id && `id="${id}" data-live`}>${E(title)}</h1>${right}</div>${below}</header>`;
 const soft = t => `<p class="soft">${E(t)}</p>`;
 const field = (label, id, value, x = '') => `<label class="f">${E(label)}<input id="${id}" value="${E(value)}" autocomplete="off" ${x}></label>`;
 const live = (id, html, x = '') => `<div id="${id}" data-live ${x}>${html}</div>`;
@@ -130,7 +132,8 @@ const macros = n => `proteine ${Math.round(n.protein)} g · carboidrati ${Math.r
 const dishTitle = x => x.text || L.recipe(data, x.recipe)?.name || '';
 const about = r => [r.meals.map(m => KINDS[m]).join(', '), r.minutes ? r.minutes + ' min' : ''].filter(Boolean).join(' · ');
 const matches = (r, q) => low(r.name + ' ' + r.ingredients).includes(low((q || '').trim()));
-const recipeItem = (r, a) => `<li><button type="button" class="item" ${attrs(a, r.id)}>${E(r.name)}<span>${E(about(r))}</span></button></li>`;
+const star = r => r.favorite ? '<i class="star" role="img" aria-label="Preferita">★</i> ' : '';
+const recipeItem = (r, a) => `<li><button type="button" class="item" ${attrs(a, r.id)}>${star(r)}${E(r.name)}<span>${E(about(r))}</span></button></li>`;
 
 // ---- Avvisi in alto ----
 
@@ -160,7 +163,7 @@ function shiftBar(key) {
     if (Object.keys(L.planned(prev.dishes)).length) more += btn('Copia la settimana precedente', 'copyWeek');
     if (!data.recipes.length) more += soft('Per cominciare, scrivi qualche piatto nella sezione Ricette.');
   } else if (shifts && w.shift) more = canon(t) === canon(w.dishes) ? soft(`Questo è il menù tipo del ${name}.`) : btn(`Salva come menù tipo del ${name}`, 'saveTemplate', undefined, 'txt');
-  return `<div class="row">${shifts ? [1, 2].map(s => chip(SHIFTS[s], w.shift === s, 'shift', s)).join('') : ''}${btn('Menù salvati', 'go', 'menu-salvati', 'txt pad')}</div>${more ? `<div class="row">${more}</div>` : ''}`;
+  return `<div class="row">${shifts ? [1, 2].map(s => chip(SHIFTS[s], w.shift === s, 'shift', s)).join('') : ''}${btn('Menù salvati', 'go', 'menu-salvati', 'txt pad')}${btn('Cene', 'go', 'cene', 'txt pad')}</div>${more ? `<div class="row">${more}</div>` : ''}`;
 }
 function dishNote(x, key, slot, i) {
   const r = L.recipe(data, x.recipe);
@@ -207,7 +210,7 @@ function menuView() {
 const ideaItem = (o, a) => `<li><button type="button" class="item" ${attrs(a, o.recipe.id)}>${E(o.recipe.name)}<span class="pre">${E(L.ideaNote(o))}</span></button></li>`;
 function pickView([, key, slot]) {
   const out = slot === OUT, [d, m] = out ? [0, 3] : slot.split('-').map(Number), q = st().q || '', ideas = st().ideas;
-  const found = data.recipes.filter(r => matches(r, q)).sort((a, b) => b.meals.includes(m) - a.meals.includes(m) || byName(a, b));
+  const found = data.recipes.filter(r => matches(r, q)).sort((a, b) => b.meals.includes(m) - a.meals.includes(m) || b.favorite - a.favorite || byName(a, b));
   const list = ideas ? L.suggest(data).filter(o => matches(o.recipe, q)) : [];
   const rest = out ? [] : L.leftoversFor(data, key, slot).filter(b => found.some(r => r.id === b.recipe));
   return sub(out ? 'Aggiungi una ricetta' : `${MEALS[m]} di ${low(DAYS[d])}`) + `<main>${field(out ? 'Cerca' : 'Cerca, o scrivi «pizza fuori»', 'q', q, 'data-i="q" type="search" enterkeyhint="search"')}${data.recipes.length ? `<div class="row">${chip('Con quello che ho', ideas, 'ideas')}</div>` : ''}${live('found', `<ul>${
@@ -260,9 +263,9 @@ function dishView() {
 // ---- Ricette ----
 
 function recipesView() {
-  const q = st().q || '', found = data.recipes.filter(r => matches(r, q) && (kind === '' || r.meals.includes(+kind))).sort(byName), any = data.recipes.length;
+  const q = st().q || '', found = data.recipes.filter(r => matches(r, q) && (kind === '' || (kind === '*' ? r.favorite : r.meals.includes(+kind)))).sort(byName), any = data.recipes.length;
   return header('Ricettario', btn('Importa', 'go', 'importa') + btn('Copia', 'go', 'copia')) + `<main>${notices()}<div class="row">${btn('Nuova ricetta', 'go', 'nuova', 'go')}${any ? btn('Cosa cucino?', 'go', 'idee') + btn('Condividi', 'go', 'condividi') : ''}</div>${any
-    ? `<div class="chips" role="group" aria-label="Categorie">${chip('Tutte', kind === '', 'kind', '')}${KINDS.map((k, i) => chip(k, kind === String(i), 'kind', i)).join('')}</div>${field('Cerca per nome o ingrediente', 'q', q, 'data-i="q" type="search" enterkeyhint="search"')}` + live('found', found.length ? `<ul>${found.map(r => recipeItem(r, 'recipe')).join('')}</ul>` : soft(kind && !q ? `Nessuna ricetta in «${KINDS[kind]}». La categoria si sceglie modificando la ricetta.` : 'Nessuna ricetta trovata.'), 'class="wide"')
+    ? `<div class="chips" role="group" aria-label="Categorie">${chip('Tutte', kind === '', 'kind', '')}${chip('★ Preferite', kind === '*', 'kind', '*')}${KINDS.map((k, i) => chip(k, kind === String(i), 'kind', i)).join('')}</div>${field('Cerca per nome o ingrediente', 'q', q, 'data-i="q" type="search" enterkeyhint="search"')}` + live('found', found.length ? `<ul>${found.map(r => recipeItem(r, 'recipe')).join('')}</ul>` : soft(kind === '*' && !q ? 'Non hai ancora preferite: apri una ricetta e tocca la stella in alto.' : kind && !q ? `Nessuna ricetta in «${KINDS[kind]}». La categoria si sceglie modificando la ricetta.` : 'Nessuna ricetta trovata.'), 'class="wide"')
     : `<section><h2>Il ricettario è vuoto</h2>${soft('Comincia da un piatto che fai spesso: bastano il nome e gli ingredienti.')}${soft('Con «Importa» le prendi da una foto, da un testo copiato o dal messaggio di un amico.')}</section>`}</main>`;
 }
 function shareView() {
@@ -275,7 +278,7 @@ function recipeView([, id]) {
   const r = L.recipe(data, id);
   if (!r) return null;
   const n = st().portions ||= r.portions;
-  return sub(r.name) + `<main>${about(r) ? soft(about(r)) : ''}${stepper(n)}${ingredients(r, n)}${nutrition(r)}${steps(r)}<div class="row">${btn('Aggiungi alla spesa', 'shopRecipe', id, 'go')}${btn('Condividi', 'sendOne', id)}${btn('Modifica', 'go', 'modifica/' + id)}${btn('Elimina', 'deleteRecipe', id, 'txt')}</div></main>`;
+  return sub(r.name, `<button type="button" class="ic fav" ${attrs('favorite', id)} aria-label="Preferita" aria-pressed="${r.favorite}">${icon('star')}</button>`) + `<main>${about(r) ? soft(about(r)) : ''}${stepper(n)}${ingredients(r, n)}${nutrition(r)}${steps(r)}<div class="row">${btn('Aggiungi alla spesa', 'shopRecipe', id, 'go')}${btn('Condividi', 'sendOne', id)}${btn('Modifica', 'go', 'modifica/' + id)}${btn('Elimina', 'deleteRecipe', id, 'txt')}</div></main>`;
 }
 
 /** Quello che si scrive in una ricetta resta come bozza finché non si salva o si scarta. */
@@ -324,19 +327,20 @@ function importView() {
 // ---- Spesa ----
 
 function shoppingLines(key) {
-  const all = L.shopping(data, key);
+  const all = L.listItems(data, key);
+  const c = key.startsWith('cena-') ? L.dinner(data, key.slice(5)) : null; // la spesa di una cena ha solo le sue cose
   return {
     home: all.filter(i => i.covered).sort(byName),
     lines: [
       ...all.filter(i => !i.covered).map(i => ({ id: 'i:' + i.key, name: cap(i.name), qty: i.packs.length ? L.packText(i.packs, i.unit) : quantity(i.qty, i.unit, true), done: i.done, dep: L.dep(data, i.name), item: i })),
-      ...data.staples.filter(s => s.state).map(s => ({ id: 's:' + s.name, name: cap(s.name), done: s.cart, dep: L.dep(data, s.name), staple: s })),
-      ...data.extras.map(e => ({ id: 'e:' + e.id, name: cap(e.text), done: e.done, dep: e.dep || L.dep(data, e.text), extra: e })),
+      ...(c ? [] : data.staples.filter(s => s.state)).map(s => ({ id: 's:' + s.name, name: cap(s.name), done: s.cart, dep: L.dep(data, s.name), staple: s })),
+      ...(c || data).extras.map(e => ({ id: 'e:' + e.id, name: cap(e.text), done: e.done, dep: e.dep || L.dep(data, e.text), extra: e })),
     ],
   };
 }
 const groupsOf = lines => DEPS.map(d => [d, lines.filter(x => x.dep === d).sort(byName)]).filter(g => g[1].length);
 function lineRow(key, x) {
-  const i = x.item, packed = i?.packs.length, had = x.done && i && i.qty !== null ? L.week(data, key).ticked[i.key] : undefined;
+  const i = x.item, packed = i?.packs.length, had = x.done && i && i.qty !== null ? L.listTicked(data, key)[i.key] : undefined;
   let info = '';
   if (packed) info = `<span class="p">${E(had !== undefined && had !== i.buy ? 'Preso: ' + quantity(had, i.unit) : x.qty)}</span><small>${i.qty === 1 ? 'ne serve 1' : 'ne servono ' + quantity(i.qty, i.unit)}</small>`;
   else if (had > i?.qty + 1e-6) info = `<small>Preso: ${quantity(had, i.unit)}</small>`;
@@ -348,6 +352,7 @@ function shoppingView() {
   const key = weekKey(), { home, lines } = shoppingLines(key), checks = L.toCheck(data, key), groups = groupsOf(lines), done = lines.filter(x => x.done).length;
   const shown = groups.some(g => g[0] === filter) ? filter : '', left = l => l.filter(x => !x.done).length, s = st(), text = s.extra || '', outs = L.dishes(data, key, OUT).map((x, i) => [x, i]).filter(([x]) => !x.cooked);
   return header('Lista della spesa', done < lines.length ? ic('share', 'Condividi la lista', 'share') : '', weekBar() + (lines.length ? `<progress value="${done}" max="${lines.length}" aria-hidden="true"></progress><p>${done} di ${lines.length} nel carrello</p>` : '')) + `<main>
+    ${L.pendingDinners(data).filter(c => c.dishes.length).map(c => `<button type="button" class="wide between" ${attrs('go', 'cena-spesa/' + c.id)}><span>Spesa per «${E(c.name)}»</span>${icon('next')}</button>`).join('')}
     ${checks.length ? `<div class="box wide"><h2>Da controllare</h2><p class="soft">Servono per il menù: ce n'è ancora?</p>${checks.map(c => `<div class="line ask wide"><span><b>${E(cap(c.name))}</b><br><span class="soft small">${L.boughtText(c)}</span></span>${btn('Ce n\'è', 'have', c.name, '', `aria-label="Ce n'è: ${E(c.name)}"`)}${btn('Aggiungi', 'need', c.name, '', `aria-label="Aggiungi alla spesa: ${E(c.name)}"`)}</div>`).join('')}${checks.length > 1 ? btn('Ce li ho tutti', 'haveAll') : ''}</div>` : ''}
     ${groups.length ? `<div class="chips" role="group" aria-label="Reparti">${chip(`Tutti ${lines.length - done}`, !shown, 'filter', '')}${groups.map(([d, l]) => chip(`${d} ${left(l) || '✓'}`, shown === d, 'filter', d)).join('')}</div>`
       : soft(home.length || checks.length ? 'Hai già in casa tutto quello che serve per questa settimana.' : 'Scegli le ricette nel menù di questa settimana e gli ingredienti compariranno qui.')}
@@ -360,11 +365,11 @@ function shoppingView() {
 }
 
 const amount = (id, label, button) => `<form class="amount" data-s="${id}">${field(label, id, st()[id] || '', `data-i="${id}" enterkeyhint="done"`)}${live(id + 'Go', `<button class="go" ${(st()[id] || '').trim() ? '' : 'disabled'}>${button}</button>`)}</form>${st().bad === id ? '<p class="err">Scrivi una quantità come 500 g, 1 l oppure 6</p>' : ''}`;
-const wanted = (key, name) => L.shopping(data, key).find(i => i.name === name && i.qty !== null && !i.covered);
+const wanted = (key, name) => L.listItems(data, key).find(i => i.name === name && i.qty !== null && !i.covered);
 function buyView([, key, name]) {
   const i = wanted(key, name), p = L.packs(data, name), s = st();
-  if (i?.done && s.had === undefined) s.had = quantity(L.week(data, key).ticked[i.key], i.unit);
-  return sub(cap(name)) + `<main>${i ? `<p>Per il menù ne ${i.qty === 1 ? 'serve' : 'servono'} ${quantity(i.qty, i.unit, !i.packs.length)}.${i.packs.length ? ` Da comprare: ${L.packText(i.packs, i.unit)}.` : ''}</p>
+  if (i?.done && s.had === undefined) s.had = quantity(L.listTicked(data, key)[i.key], i.unit);
+  return sub(cap(name)) + `<main>${i ? `<p>${key.startsWith('cena-') ? 'Per la cena' : 'Per il menù'} ne ${i.qty === 1 ? 'serve' : 'servono'} ${quantity(i.qty, i.unit, !i.packs.length)}.${i.packs.length ? ` Da comprare: ${L.packText(i.packs, i.unit)}.` : ''}</p>
     <section><h2>Quanto ne hai preso</h2>${amount('had', 'Per esempio 1 kg', 'Salva')}${soft('Serve solo se hai preso un formato diverso: in dispensa andrà questa quantità.')}</section><hr>` : ''}
     <section><h2>Formati in vendita</h2>${p ? `<ul>${[...p.sizes].sort((a, b) => a - b).map(x => { const t = (p.unit ? '' : 'Da ') + quantity(x, p.unit); return `<li class="line"><b>${t}</b>${ic('close', 'Togli il formato ' + t, 'dropPack', x)}</li>`; }).join('')}</ul>` : soft('Nessun formato: si compra sfuso, a peso o a pezzi.')}
     ${amount('pack', 'Nuovo formato, per esempio 500 g', 'Aggiungi')}${p ? btn('Si compra sfuso, senza formati', 'loose', undefined, 'txt') : ''}${soft('I formati valgono per tutte le settimane.')}</section></main>`;
@@ -372,22 +377,22 @@ function buyView([, key, name]) {
 
 // ---- Dispensa ----
 
-const EVERY = [[14, '2 settimane'], [30, '1 mese'], [60, '2 mesi'], [90, '3 mesi'], [180, '6 mesi'], [365, '1 anno']];
+const EVERY = [[14, '2 settimane'], [30, '1 mese'], [60, '2 mesi'], [90, '3 mesi'], [180, '6 mesi'], [365, '1 anno'], [730, '2 anni']];
 const stockText = s => s.qty === null ? 'c\'è' : quantity(s.qty, s.unit);
 function pantryView() {
   const text = st().stock || '', i = L.parseLines(text)[0]?.[0];
-  const hint = staples ? 'Quello che usi a occhio, senza contarlo' : i ? `${i.name}: ${L.isStaple(data, i.name) ? 'va nei consumabili' : stockText(i)}` : 'Senza quantità vuol dire solo «ce n\'è»';
-  const add = `<form class="amount" data-s="addStock">${field(staples ? 'Aggiungi un consumabile' : 'Cosa hai in casa', 'stock', text, `data-i="stock" enterkeyhint="done" placeholder="${staples ? 'origano' : '500 g riso'}"`)}${live('stockGo', `<button class="go" ${i ? '' : 'disabled'}>Aggiungi</button>`)}</form>${live('hint', `<p class="soft small">${E(hint)}</p>`)}`;
+  const hint = staples ? ['', 'Quello che usi a occhio, senza contarlo', 'I barattolini che durano mesi: l\'app te ne chiede una volta l\'anno'][staples] : i ? `${i.name}: ${L.isStaple(data, i.name) ? L.isSpice(data, i.name) ? 'va nelle spezie' : 'va nei consumabili' : stockText(i)}` : 'Senza quantità vuol dire solo «ce n\'è»';
+  const add = `<form class="amount" data-s="addStock">${field(staples ? ['', 'Aggiungi un consumabile', 'Aggiungi una spezia'][staples] : 'Cosa hai in casa', 'stock', text, `data-i="stock" enterkeyhint="done" placeholder="${['500 g riso', 'olio', 'origano'][staples]}"`)}${live('stockGo', `<button class="go" ${i ? '' : 'disabled'}>Aggiungi</button>`)}</form>${live('hint', `<p class="soft small">${E(hint)}</p>`)}`;
   let body;
   if (staples) {
-    const all = L.allStaples(data);
+    const all = L.allStaples(data).filter(s => L.isSpice(data, s.name) === (staples === 2));
     body = all.length ? `<ul>${all.map(s => {
       const known = s.state || s.next;
       return `<li><button type="button" class="item line" ${attrs('go', 'consumabile/' + encodeURIComponent(s.name))}><b>${E(cap(s.name))}</b><span>${known ? L.boughtText(s) : 'da segnare'}</span>${icon('more')}</button><div class="chips">${STATES.map((t, n) => chip(t, known && s.state === n, 'state', `${n}/${s.name}`, `aria-label="${E(s.name)}: ${t}"`)).join('')}</div></li>`;
-    }).join('')}</ul>` : soft('Qui compariranno da soli sale, olio e spezie delle tue ricette.');
+    }).join('')}</ul>` : soft(staples === 2 ? 'Qui compariranno da sole le spezie delle tue ricette.' : 'Qui compariranno da soli sale, olio e altri condimenti delle tue ricette.');
   } else body = data.pantry.length ? DEPS.map(d => [d, data.pantry.map((s, n) => ({ ...s, n })).filter(s => L.dep(data, s.name) === d).sort(byName)]).filter(g => g[1].length).map(([d, l]) => `<section class="dep"><h2>${d}</h2><ul>${l.map(s => `<li class="buy"><button type="button" class="item line" ${attrs('go', 'scorta/' + s.n)}><b>${E(cap(s.name))}</b><b>${stockText(s)}</b></button>${ic('close', 'Togli ' + s.name, 'dropStock', s.n)}</li>`).join('')}</ul></section>`).join('')
     : soft('La dispensa è vuota. Puoi scrivere qui le scorte, oppure lasciarla riempire da sola: nella Spesa, quando hai finito, tocca «Metti in dispensa».');
-  return header('Dispensa', '', `<p>${staples ? 'Condimenti e spezie: segna quando stanno finendo' : 'Quello che hai in casa non finisce nella spesa'}</p>`) + `<main><div class="row">${chip('Scorte', !staples, 'staples', '')}${chip('Consumabili', staples, 'staples', 1)}</div>${add}${!staples && data.recipes.length ? btn('Cosa cucino con quello che ho?', 'go', 'idee') : ''}${body}</main>`;
+  return header('Dispensa', '', `<p>${staples ? ['', 'Condimenti: segna quando stanno finendo', 'Spezie: segna quando stanno finendo'][staples] : 'Quello che hai in casa non finisce nella spesa'}</p>`) + `<main><div class="row">${chip('Scorte', !staples, 'staples', 0)}${chip('Consumabili', staples === 1, 'staples', 1)}${chip('Spezie', staples === 2, 'staples', 2)}</div>${add}${!staples && data.recipes.length ? btn('Cosa cucino con quello che ho?', 'go', 'idee') : ''}${body}</main>`;
 }
 function stockView([, n]) {
   const s = data.pantry[n];
@@ -397,7 +402,7 @@ function stockView([, n]) {
 }
 function stapleView([, name]) {
   const s = L.staple(data, name);
-  return sub(cap(name)) + `<main><section><p>Se è nel menù, chiedimi se ce n'è ancora dopo:</p><div class="chips wrap">${EVERY.map(([d, t]) => chip(t, s.days === d, 'every', d)).join('')}</div></section>${btn('L\'ho comprato oggi', 'boughtToday')}${btn('Conta le quantità, come le altre scorte', 'countIt', undefined, 'txt')}${data.staples.some(x => x.name === name) ? btn('Togli', 'dropStaple', undefined, 'txt') : ''}</main>`;
+  return sub(cap(name)) + `<main><section><p>Se è nel menù, chiedimi se ce n'è ancora dopo:</p><div class="chips wrap">${EVERY.map(([d, t]) => chip(t, s.days === d, 'every', d)).join('')}</div></section>${btn('L\'ho comprato oggi', 'boughtToday')}${btn(L.isSpice(data, name) ? 'Sposta fra i consumabili' : 'Sposta fra le spezie', 'moveSpice', undefined, 'txt')}${btn('Conta le quantità, come le altre scorte', 'countIt', undefined, 'txt')}${data.staples.some(x => x.name === name) ? btn('Togli', 'dropStaple', undefined, 'txt') : ''}</main>`;
 }
 const VALUES = [['kcal', 'Calorie (kcal)'], ['protein', 'Proteine (g)'], ['carbs', 'Carboidrati (g)'], ['fat', 'Grassi (g)'], ['piece', 'Peso di un pezzo (g), se si conta a pezzi']];
 function foodView([, name]) {
@@ -431,6 +436,88 @@ function settingsView() {
     <section><h2>Dati</h2><div>${btn('Copia di sicurezza', 'go', 'copia')}</div></section></main>`;
 }
 
+// ---- Cene con amici ----
+
+const theDinner = () => L.dinner(data, parts()[1]);
+const edit = (message, change) => update(message, d => change(L.dinner(d, parts()[1])));
+const people = n => count(n, 'persona', 'persone');
+function dinnersView() {
+  const next = L.pendingDinners(data), past = data.dinners.filter(c => !next.includes(c)).sort((a, b) => (a.date || '') < (b.date || '') ? 1 : -1);
+  const item = c => `<li><button type="button" class="item" ${attrs('go', 'cena/' + c.id)}>${E(c.name)}<span>${[L.dinnerDate(c), people(c.guests), count(c.dishes.length, 'piatto', 'piatti')].filter(Boolean).join(' · ')}</span></button></li>`;
+  return sub('Cene con amici') + `<main>${soft('Tutte le portate che vuoi, con una spesa separata e un menù da mandare agli invitati.')}${btn('Nuova cena', 'newDinner', undefined, 'go')}
+    ${next.length ? `<ul>${next.map(item).join('')}</ul>` : ''}${past.length ? `<section><h2>Già fatte</h2><ul>${past.map(item).join('')}</ul></section>` : ''}</main>`;
+}
+function dinnerView() {
+  const c = theDinner();
+  if (!c) return null;
+  return sub(c.name, '', live('dInfo', `<p>${c.done ? 'Cena fatta' : [L.dinnerDate(c), people(c.guests)].filter(Boolean).join(', ')}</p>`), 'dTitle') + `<main>
+    ${c.dishes.length ? `<div class="row">${btn('Manda il menù', 'go', 'cena-invito/' + c.id, 'go')}${c.done ? '' : btn('Lista della spesa', 'go', 'cena-spesa/' + c.id)}</div>` : ''}
+    ${COURSES.map((n, k) => `<section class="course"><div class="line"><h2>${n}</h2>${ic('add', 'Aggiungi a ' + n, 'go', `cena-scegli/${c.id}/${k}`, 'red')}</div>${c.dishes.map((x, i) => x.course !== k ? '' : `<div class="dish"><button type="button" class="item" ${attrs('go', `cena-piatto/${c.id}/${i}`)}>${E(L.dinnerTitle(data, x))}<span>${E(dinnerNote(c, x))}</span></button>${ic('close', 'Togli ' + L.dinnerTitle(data, x), 'dinnerDrop', i)}</div>`).join('')}</section>`).join('')}
+    <section><h2>Invitati</h2>${stepBy(c.guests, 'guests', 'persona', 'persone')}</section>
+    <section><h2>Porzioni</h2>${soft('Con tante portate conviene cucinarne meno di ciascuna.')}<div class="chips wrap">${SCALES.map(([v, t]) => chip(t, c.scale === v, 'scale', v)).join('')}</div></section>
+    <section><h2>Dettagli</h2>${field('Nome', 'd-name', c.name, 'data-d="dinnerField" data-v="name" maxlength="60" autocapitalize="sentences"')}
+    ${field('Data', 'd-date', c.date || '', 'type="date" data-d="dinnerField" data-v="date"')}${field('Messaggio in fondo al menù, per esempio Vi aspetto alle 20:30', 'd-note', c.note, 'data-d="dinnerField" data-v="note" maxlength="160" autocapitalize="sentences"')}</section>
+    ${c.done || !c.dishes.length ? '' : `<section>${soft('Dopo la cena, tolgo dalla dispensa quello che è servito e ci metto il resto delle confezioni che hai comprato.')}<div>${btn('Cena fatta', 'dinnerClose')}</div></section>`}
+    <div class="row">${btn('Copia questa cena', 'dinnerCopy', undefined, 'txt pad')}${btn('Elimina', 'dinnerDelete', undefined, 'txt pad')}</div></main>`;
+}
+const dinnerNote = (c, x) => x.recipe ? [x.portions !== null && x.portions !== c.guests && 'per ' + x.portions, ...L.parseLines(L.recipe(data, x.recipe).ingredients).filter(a => a.length > 1).map(a => 'con ' + L.pick(a, x.choices).name)].filter(Boolean).join(' · ') : 'senza ricetta: aggiungi tu alla spesa quello che serve';
+function dinnerPick([, id, k]) {
+  const c = theDinner(), q = st().q || '', sweet = +k === 4;
+  if (!c) return null;
+  const mine = x => x.course === +k, here = r => c.dishes.some(x => mine(x) && x.recipe === r.id);
+  const found = data.recipes.filter(r => matches(r, q)).sort((a, b) => (sweet ? b.meals.includes(3) - a.meals.includes(3) : a.meals.includes(3) - b.meals.includes(3)) || b.favorite - a.favorite || byName(a, b));
+  return sub(COURSES[k], btn('Fatto', 'back')) + `<main>${field('Cerca, o scrivi un piatto senza ricetta', 'q', q, 'data-i="q" type="search" enterkeyhint="search"')}${live('found', `${c.dishes.filter(mine).length ? soft('Scelti: ' + c.dishes.filter(mine).map(x => L.dinnerTitle(data, x)).join(', ')) : ''}<ul>${q.trim() ? `<li><button type="button" class="item" ${attrs('dinnerText')}>Aggiungi solo «${E(q.trim())}»<span>Senza ricetta</span></button></li>` : ''}${found.map(r => `<li class="buy"><label><input type="checkbox" id="p-${E(r.id)}" data-c="dinnerPick" data-v="${E(r.id)}" ${here(r) ? 'checked' : ''}><em>${star(r)}${E(r.name)}</em></label></li>`).join('')}</ul>`, 'class="wide"')}</main>`;
+}
+function dinnerDish([, id, i]) {
+  const c = theDinner(), x = c?.dishes[i];
+  if (!x) return null;
+  const r = L.recipe(data, x.recipe), n = L.dinnerPortions(c, x);
+  return sub(L.dinnerTitle(data, x), '', `<p>${COURSES[x.course]}</p>`, 'dTitle') + `<main>${field('Nome nel menù', 'x-label', L.dinnerTitle(data, x), `data-d="dishLabel" data-v="${E(i)}" maxlength="80" autocapitalize="sentences"`)}
+    ${r ? `<section><h2>Per quanti</h2>${stepBy(x.portions ?? c.guests, 'dishPortions', 'persona', 'persone')}${x.portions !== null && x.portions !== c.guests ? btn(`Per tutti e ${c.guests}`, 'dishAll', undefined, 'txt') : ''}</section>
+    ${L.parseLines(r.ingredients).filter(a => a.length > 1).map(a => `<section><h2>Scegli tra</h2><div class="chips wrap">${a.map(o => chip(cap(o.name), L.pick(a, x.choices) === o, 'dishChoose', JSON.stringify([a.map(y => y.name), o.name]))).join('')}</div></section>`).join('')}
+    ${c.scale < 1 ? soft(`Porzioni ridotte: le quantità valgono ${String(n).replace('.', ',')} porzioni intere.`) : ''}${ingredients(r, n, x.choices)}${steps(r)}` : soft('È solo un nome nel menù: aggiungi tu alla spesa quello che serve.')}</main>`;
+}
+function dinnerShop([, id]) {
+  const c = theDinner();
+  if (!c) return null;
+  const key = L.dinnerKey(id), { home, lines } = shoppingLines(key), groups = groupsOf(lines), done = lines.filter(x => x.done).length, left = l => l.filter(x => !x.done).length, s = st(), text = s.extra || '', also = L.dinnerStaples(data, id);
+  return sub('Spesa per la cena', done < lines.length ? ic('share', 'Condividi la lista', 'share') : '', `<p>${E(c.name)}, ${people(c.guests)}</p>${lines.length ? `<progress value="${done}" max="${lines.length}" aria-hidden="true"></progress><p>${done} di ${lines.length} nel carrello</p>` : ''}`) + `<main>
+    <div class="chips wrap" role="group" aria-label="Dispensa">${chip('Usa anche la dispensa', c.pantry, 'usePantry', 1)}${chip('Compra tutto', !c.pantry, 'usePantry', '')}</div>
+    ${groups.map(([d, l]) => `<section class="dep"><h2>${d}<small>${left(l) ? left(l) + ' da prendere' : 'completo'}</small></h2><ul>${l.map(x => lineRow(key, x)).join('')}</ul></section>`).join('') || soft('Niente da comprare: scegli i piatti della cena, oppure aggiungi qualcosa qui sotto.')}
+    ${also.length ? `<section><h2>Controlla di avere</h2>${soft(cap(also.join(', ')) + '.')}</section>` : ''}
+    ${home.length ? `<section><h2>Già in casa</h2><ul>${home.map(i => `<li class="line soft"><span>${E(cap(i.name))}</span><span>${E(i.home.replace('in casa: ', ''))}</span></li>`).join('')}</ul></section>` : ''}
+    <form data-s="addExtra"><h2>Aggiungi altro</h2>${field('Per esempio vino, ghiaccio, tovaglioli', 'extra', text, 'data-i="extra" enterkeyhint="done" autocapitalize="sentences"')}${live('extraGo', `<div class="row">${text.trim() ? depSelect('extraDep', s.dep || L.dep(data, text), text, 'extraDep') : ''}<button class="go" ${text.trim() ? '' : 'disabled'}>Aggiungi</button></div>`)}</form></main>`;
+}
+/** L'immagine si prepara prima, così al tocco il telefono può aprire subito la condivisione. */
+let card = null;
+function dinnerCard() {
+  const c = theDinner();
+  if (!c) return null;
+  const dark = !!st().dark, menu = L.dinnerMenu(data, c), id = JSON.stringify([c.name, c.date, c.note, menu, dark, info.color]);
+  if (card?.id !== id) {
+    const canvas = drawCard({ title: c.name, date: L.dinnerDate(c), note: c.note.trim(), menu }, (THEMES[info.color] || THEMES.vino).light, dark);
+    card = { id, src: canvas.toDataURL('image/png') };
+    const mine = card;
+    canvas.toBlob(b => { mine.blob = b; }, 'image/png');
+  }
+  return sub('Manda il menù') + `<main><div class="chips wrap" role="group" aria-label="Stile">${chip('Chiaro', !dark, 'cardStyle', '')}${chip('Scuro', dark, 'cardStyle', 1)}</div>
+    <div class="row">${btn('Manda l\'immagine', 'sendCard', undefined, 'go')}${btn('Manda come testo', 'sendMenu')}</div><img class="card wide" src="${card.src}" alt="Menù di ${E(c.name)}">${soft('I colori seguono quelli scelti nelle Impostazioni.')}</main>`;
+}
+async function sendImage() {
+  if (!card?.blob) return say('Un attimo, preparo l\'immagine');
+  await saveBlob(new File([card.blob], 'menu-cena.png', { type: 'image/png' }));
+}
+
+/** Campi salvati mentre si scrive, senza ridisegnare la schermata: altrimenti il tocco sul campo dopo andrebbe perso. */
+const D = {
+  dinnerField(c, v, t) { c[v] = v === 'date' ? t || null : v === 'name' ? t.trim() || 'Cena con amici' : t; },
+  dishLabel(c, v, t) { const x = c.dishes[+v], l = t.trim(); x.label = l && l !== L.dinnerTitle(data, { ...x, label: null }) ? l : null; },
+};
+function typed(el) {
+  D[el.dataset.d](theDinner(), el.dataset.v, el.value);
+  saved = store(KEY, data); hush(); refresh();
+}
+
 // ---- Copia di sicurezza ----
 
 function backupView() {
@@ -441,13 +528,16 @@ function backupView() {
     <section><h2>Ripristina una copia</h2><label class="f">Scegli il file<input type="file" id="file" data-c="file" accept=".json,application/json"></label>
     ${s.restored ? `<div class="box"><p>La copia contiene ${count(s.restored.recipes.length, 'ricetta', 'ricette')} e sostituisce tutto quello che c'è ora nell'app.</p><div class="row">${btn('Ripristina', 'restore', undefined, 'go')}${btn('Annulla', 'noRestore')}</div></div>` : ''}</section></main>`;
 }
-async function saveFile(text, name) {
-  const file = new File([text], name, { type: 'application/json' });
+function saveFile(text, name) {
+  return saveBlob(new File([text], name, { type: 'application/json' }));
+}
+/** Condivide un file oppure, dove non si può, lo scarica. */
+async function saveBlob(file) {
   if (navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e.name === 'AbortError') return false; }
   }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(file); a.download = name; a.click();
+  a.href = URL.createObjectURL(file); a.download = file.name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   return true;
 }
@@ -463,7 +553,7 @@ function setInfo(x) { info = { ...info, ...x }; if (!store(INFO, info)) say('Il 
 
 // ---- Disegno ----
 
-const VIEWS = { menu: menuView, ricette: recipesView, spesa: shoppingView, dispensa: pantryView, scegli: pickView, piatto: dishView, ricetta: recipeView, nuova: editView, modifica: editView, importa: importView, quanto: buyView, scorta: stockView, consumabile: stapleView, valori: foodView, copia: backupView, idee: ideasView, condividi: shareView, 'menu-salvati': menusView, 'menu-salvato': menuDetail, impostazioni: settingsView };
+const VIEWS = { menu: menuView, ricette: recipesView, spesa: shoppingView, dispensa: pantryView, scegli: pickView, piatto: dishView, ricetta: recipeView, nuova: editView, modifica: editView, importa: importView, quanto: buyView, scorta: stockView, consumabile: stapleView, valori: foodView, copia: backupView, idee: ideasView, condividi: shareView, 'menu-salvati': menusView, 'menu-salvato': menuDetail, impostazioni: settingsView, cene: dinnersView, cena: dinnerView, 'cena-scegli': dinnerPick, 'cena-piatto': dinnerDish, 'cena-spesa': dinnerShop, 'cena-invito': dinnerCard };
 function html() {
   if (blocked) return `${header('Menù e spesa')}<main><p>${E(blocked)}</p>${btn('Salva il file dei dati', 'rescue')}${newVersion ? btn('Aggiorna', 'upgrade', undefined, 'go') : ''}</main>`;
   const p = parts(), name = Object.hasOwn(VIEWS, p[0]) ? p[0] : tab;
@@ -564,6 +654,25 @@ const A = {
   dropMenu(v) { finish('Menù eliminato', d => { d.menus = d.menus.filter(m => m.id !== v); }); },
   color(v) { setInfo({ color: v }); }, mode(v) { setInfo({ mode: v }); }, shifts(v) { setInfo({ shifts: !!v }); },
 
+  favorite(v) { const on = !L.recipe(data, v).favorite; update(null, d => { L.recipe(d, v).favorite = on; }); say(on ? 'Fra le preferite' : 'Tolta dalle preferite'); },
+  newDinner() { const c = L.newDinner({}); update(null, d => { d.dinners.push(c); }); go('cena', c.id); },
+  guests(v) { edit(null, c => { c.guests = Math.max(1, Math.min(99, c.guests + +v)); }); },
+  scale(v) { edit(null, c => { c.scale = +v; }); },
+  usePantry(v) { edit(null, c => { c.pantry = !!v; }); },
+  /** Aggiunge o toglie una ricetta da una portata, restando nella scelta. */
+  dinnerToggle(v) { const k = +parts()[2]; edit(null, c => { const i = c.dishes.findIndex(x => x.course === k && x.recipe === v); if (i < 0) c.dishes.push(L.newDinnerDish({ course: k, recipe: v })); else c.dishes.splice(i, 1); }); },
+  dinnerText() { const k = +parts()[2], t = (st().q || '').trim(); st().q = ''; edit(`Aggiunto: ${t}`, c => { c.dishes.push(L.newDinnerDish({ course: k, text: t })); }); },
+  dinnerDrop(v) { edit('Tolto dalla cena', c => { c.dishes.splice(+v, 1); }); },
+  dishPortions(v) { edit(null, c => { const x = c.dishes[+parts()[2]]; x.portions = Math.max(1, Math.min(99, (x.portions ?? c.guests) + +v)); }); },
+  dishAll() { edit(null, c => { c.dishes[+parts()[2]].portions = null; }); },
+  dishChoose(v) { const [all, one] = JSON.parse(v); edit(null, c => { const x = c.dishes[+parts()[2]]; x.choices = [...x.choices.filter(n => !all.includes(n)), one]; }); },
+  dinnerClose() { finish('Cena fatta: dispensa aggiornata', d => L.closeDinner(d, parts()[1])); },
+  dinnerCopy() { const c = theDinner(); update('Cena copiata', d => { d.dinners.push(L.newDinner({ ...JSON.parse(JSON.stringify(c)), id: L.newId(), name: c.name + ' (copia)', date: null, done: false, ticked: {}, extras: c.extras.map(e => ({ ...e, id: L.newId(), done: false })) })); }); back(); },
+  dinnerDelete() { const id = parts()[1]; finish('Cena eliminata', d => { d.dinners = d.dinners.filter(c => c.id !== id); }); },
+  cardStyle(v) { st().dark = !!v; render(); },
+  sendCard() { sendImage(); },
+  sendMenu() { sendText(L.dinnerText(data, theDinner()), 'Menù copiato: incollalo in un messaggio'); },
+
   kind(v) { kind = v; render(); },
   sendOne(v) { sendText(L.shareText([L.recipe(data, v)], LINK), 'Ricetta copiata: incollala in un messaggio'); },
   sendRecipes() { sendText(L.shareText(data.recipes.filter(r => st().sel.includes(r.id)).sort(byName), LINK), 'Ricette copiate: incollale in un messaggio'); },
@@ -604,20 +713,21 @@ const A = {
   need(v) { update('Aggiunto alla spesa', d => L.setStaple(d, v, 1)); },
   haveAll() { const l = L.toCheck(data, weekKey()); update('Segnati tutti in casa', d => l.forEach(s => L.setStaple(d, s.name, 0))); },
   storeBought() { update('Messo in dispensa', d => L.storeBought(d, weekKey())); },
-  dropExtra(v) { update('Tolto dalla lista', d => { d.extras = d.extras.filter(e => e.id !== v); }); },
+  dropExtra(v) { update('Tolto dalla lista', d => { const o = extrasOf(d); o.extras = o.extras.filter(e => e.id !== v); }); },
   clearExtras() { update('Articoli presi tolti', d => { d.extras = d.extras.filter(e => !e.done); }); },
   share() {
-    const text = groupsOf(shoppingLines(weekKey()).lines.filter(x => !x.done)).map(([d, l]) => d + '\n' + l.map(x => `- ${x.name}${x.qty ? ': ' + x.qty : ''}`).join('\n')).join('\n\n');
+    const text = groupsOf(shoppingLines(listKey()).lines.filter(x => !x.done)).map(([d, l]) => d + '\n' + l.map(x => `- ${x.name}${x.qty ? ': ' + x.qty : ''}`).join('\n')).join('\n\n');
     sendText(text, 'Lista copiata');
   },
   dropPack(v) { update('Formato tolto', d => L.removePack(d, parts()[2], +v)); },
   loose() { const n = parts()[2]; update('Ora si compra sfuso', d => { d.packs[n] = { sizes: [], unit: L.packs(d, n).unit }; }); },
 
-  staples(v) { staples = !!v; st().stock = ''; render(); },
+  staples(v) { staples = +v; st().stock = ''; render(); },
   state(v) { const [n, ...name] = v.split('/'), s = name.join('/'); update(+n ? `${cap(s)} nella spesa` : null, d => L.setStaple(d, s, +n)); },
   dropStock(v) { update('Tolto dalla dispensa', d => d.pantry.splice(+v, 1)); },
   toStaples(v) { const { name } = data.pantry[v]; finish('Spostato tra i consumabili', d => L.makeStaple(d, name)); },
   every(v) { update(null, d => L.stapleEvery(d, parts()[1], +v)); },
+  moveSpice() { const n = parts()[1], s = !L.isSpice(data, n); finish(s ? 'Spostato fra le spezie' : 'Spostato fra i consumabili', d => L.setSpice(d, n, s)); },
   boughtToday() { finish('Segnato come comprato oggi', d => L.boughtStaple(d, parts()[1])); },
   countIt() { finish('Spostato tra le scorte', d => L.countInstead(d, parts()[1])); },
   dropStaple() { const n = parts()[1]; finish('Tolto dai consumabili', d => { d.staples = d.staples.filter(s => s.name !== n); }); },
@@ -636,10 +746,11 @@ const C = {
     const on = el.checked, id = v.slice(2);
     update(null, d => {
       if (v[0] === 's') L.editStaple(d, id).cart = on;
-      else if (v[0] === 'e') d.extras.find(e => e.id === id).done = on;
-      else { const t = L.editWeek(d, weekKey()).ticked, i = L.shopping(d, weekKey()).find(x => x.key === id); if (on) t[id] = i.buy ?? 0; else delete t[id]; }
+      else if (v[0] === 'e') extrasOf(d).extras.find(e => e.id === id).done = on;
+      else { const t = L.editTicked(d, listKey()), i = L.listItems(d, listKey()).find(x => x.key === id); if (on) t[id] = i.buy ?? 0; else delete t[id]; }
     });
   },
+  dinnerPick(v) { A.dinnerToggle(v); },
   select(v, el) { const s = st(); s.sel = el.checked ? [...s.sel, v] : s.sel.filter(x => x !== v); render(); },
   dep(v, el) { update(null, d => { d.deps[v] = el.value; }); },
   extraDep(v, el) { st().dep = el.value; },
@@ -649,14 +760,17 @@ const C = {
     render();
   },
 };
+/** Lista mostrata: quella della settimana o quella di una cena. */
+const listKey = () => parts()[0] === 'cena-spesa' ? L.dinnerKey(parts()[1]) : weekKey();
+const extrasOf = d => parts()[0] === 'cena-spesa' ? L.dinner(d, parts()[1]) : d;
 const bad = id => { st().bad = id; render(); };
 const F = {
   saveMenu() { const n = (st().menuName || '').trim(); if (!n) return; st().menuName = ''; update('Menù salvato', d => L.saveMenu(d, n, weekKey())); },
   renameMenu() { const n = (st().menuName || '').trim(), id = parts()[1]; if (n) update('Menù rinominato', d => { d.menus.find(m => m.id === id).name = n; }); },
-  addExtra() { const s = st(), t = (s.extra || '').trim(); if (!t) return; const dep = s.dep || null; s.extra = ''; s.dep = null; update('Aggiunto alla lista', d => d.extras.push({ id: L.newId(), text: t, done: false, dep })); },
+  addExtra() { const s = st(), t = (s.extra || '').trim(); if (!t) return; const dep = s.dep || null; s.extra = ''; s.dep = null; update('Aggiunto alla lista', d => extrasOf(d).extras.push({ id: L.newId(), text: t, done: false, dep })); },
   had() {
     const [, key, name] = parts(), a = L.parseAmount(st().had || ''), i = wanted(key, name), q = a && i && L.convert(data, name, a.qty, a.unit, i.unit);
-    if (q) finish('Segnato nel carrello', d => { L.editWeek(d, key).ticked[i.key] = q; }); else bad('had');
+    if (q) finish('Segnato nel carrello', d => { L.editTicked(d, key)[i.key] = q; }); else bad('had');
   },
   pack() {
     const n = parts()[2], a = L.parseAmount(st().pack || ''), p = a && L.packs(data, n);
@@ -668,7 +782,8 @@ const F = {
     const l = L.parseLines(st().stock || '').map(a => a[0]);
     if (!l.length) return;
     st().stock = '';
-    update(staples ? 'Aggiunto ai consumabili' : 'Aggiunto alla dispensa', d => l.forEach(i => staples ? L.makeStaple(d, i.name) : L.addStock(d, i)));
+    const spice = staples === 2;
+    update(staples ? spice ? 'Aggiunto alle spezie' : 'Aggiunto ai consumabili' : 'Aggiunto alla dispensa', d => l.forEach(i => staples ? L.makeStaple(d, i.name, spice) : L.addStock(d, i)));
   },
   left() {
     const n = +parts()[1], t = st().left.trim(), a = L.parseAmount(t);
@@ -687,7 +802,8 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a]')
 document.addEventListener('change', e => { const { c, v } = e.target.dataset; if (c) C[c](v, e.target); });
 document.addEventListener('submit', e => { e.preventDefault(); F[e.target.dataset.s]?.(); });
 document.addEventListener('input', e => {
-  const { i, f, n } = e.target.dataset, s = st();
+  const { i, f, n, d } = e.target.dataset, s = st();
+  if (d) return typed(e.target);
   if (i) { s[i] = e.target.value; if (i === 'extra') s.dep = null; } else if (n) s.values[n] = e.target.value; else if (f) { s.form[f] = e.target.value; store(DRAFT, s.form); } else return;
   refresh();
 });

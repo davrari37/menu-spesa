@@ -1,8 +1,8 @@
 // Tiene l'app sul telefono, così si apre anche senza rete. Non tocca mai i dati, che stanno in localStorage.
 // A ogni pubblicazione va aumentato questo numero: è ciò che fa arrivare l'aggiornamento.
-const VERSION = '1.1';
+const VERSION = '1.2';
 const PREFIX = 'menu-spesa-', CACHE = PREFIX + VERSION;
-const FILES = ['./', 'stile.css', 'manifest.webmanifest', 'js/app.js', 'js/logica.js', 'js/tabelle.js', 'js/temi.js', 'icone/icona-180.png', 'icone/icona-192.png', 'icone/icona-512.png'];
+const FILES = ['./', 'stile.css', 'manifest.webmanifest', 'js/app.js', 'js/logica.js', 'js/tabelle.js', 'js/temi.js', 'js/cartolina.js', 'icone/icona-180.png', 'icone/icona-192.png', 'icone/icona-512.png'];
 
 self.addEventListener('install', e => e.waitUntil(
   // "reload" salta la memoria del browser, che potrebbe avere ancora i file vecchi.

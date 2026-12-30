@@ -21,7 +21,7 @@ Calorie e nutrienti sono stime informative, non indicazioni mediche.
 
 ## Per chi modifica il codice
 
-Non c'è niente da compilare. `js/logica.js` contiene le regole, `js/tabelle.js` alimenti, reparti e formati, `js/temi.js` i colori, `js/app.js` le schermate.
+Non c'è niente da compilare. `js/logica.js` contiene le regole, `js/tabelle.js` alimenti, reparti e formati, `js/temi.js` i colori, `js/cartolina.js` l'immagine del menù di una cena, `js/app.js` le schermate.
 
 - Prove: `npm test` per le regole, confrontate con i risultati dell'app Android; `node prove/schermate.cjs` per le schermate (richiede Playwright).
 - **A ogni pubblicazione aumenta `VERSION` in `sw.js`**, altrimenti l'aggiornamento non arriva a chi ha già l'app. Un file nuovo va aggiunto anche all'elenco `FILES`.

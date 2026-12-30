@@ -119,7 +119,7 @@ export const FOODS = [
   ["birra", 38.0, 0.4, 3.5, 0.0, null],
   ["aceto|salsa di soia|senape", 40.0, 3.0, 4.0, 1.0, null],
   ["brodo", 5.0, 0.4, 0.5, 0.2, null],
-  ["acqua|\\bsale\\b|\\bpepe\\b|basilico|prezzemolo|rosmarino|salvia|origano|timo\\b|menta|alloro|spezie|curcuma|paprika|cannella|noce moscata|lievito|bicarbonato|caffe|\\bte\\b", 0.0, 0.0, 0.0, 0.0, null],
+  ["acqua|\\bsale\\b|\\bpepe\\b|basilico|prezzemolo|rosmarino|salvia|origano|timo\\b|menta|alloro|spezie|cumino|curry|zafferano|maggiorana|chiodi di garofano|coriandolo|cardamomo|anice stellato|garam masala|pimento|sumac|curcuma|paprika|cannella|noce moscata|lievito|bicarbonato|caffe|\\bte\\b", 0.0, 0.0, 0.0, 0.0, null],
 ];
 
 export const DEPS = ["Ortofrutta", "Carne e pesce", "Latticini e uova", "Pane e cereali", "Dispensa", "Surgelati", "Casa e igiene", "Altro"];
@@ -128,7 +128,7 @@ export const DEPS = ["Ortofrutta", "Carne e pesce", "Latticini e uova", "Pane e 
 export const GUESS = [
   ["Casa e igiene", "detersiv|sapone|shampoo|bagnoschiuma|dentifric|spazzolin|spugn|candeggin|ammorbid|sgrassat|tovagliol|fazzolett|scottex|carta (igienica|da cucina|forno)|pellicola|alluminio|sacchett|sacchi"],
   ["Surgelati", "surgelat"],
-  ["Dispensa", "passata|pelati|\\bolio|aceto|sale\\b|pepe\\b|zucchero|miele|farina|lievito|lenticchie|ceci\\b|fagioli\\b|tonno in|caffe|\\bte\\b|cacao|mandorle|noci\\b|nocciole|frutta secca|spezie|origano|brodo|marmellata|dado\\b"],
+  ["Dispensa", "passata|pelati|\\bolio|aceto|sale\\b|pepe\\b|zucchero|miele|farina|lievito|lenticchie|ceci\\b|fagioli\\b|tonno in|caffe|\\bte\\b|cacao|mandorle|noci\\b|nocciole|frutta secca|spezie|origano|paprika|curry|cumino|curcuma|cannella|zafferano|noce moscata|chiodi di garofano|coriandolo|cardamomo|anice stellato|garam masala|pimento|sumac|brodo|marmellata|dado\\b"],
   ["Pane e cereali", "\\bpane\\b|panin|pasta|spaghetti|penne|\\briso\\b|avena|farro|\\borzo|cous|fette bisc|cereali|gnocchi"],
   ["Latticini e uova", "latte|yogurt|uov|burro|formagg|mozzarell|parmigian|ricott|feta\\b|panna|\\bgrana|pecorino"],
   ["Carne e pesce", "pollo|manzo|maiale|tacchino|vitello|salmone|merluzzo|tonno|pesce|gamber|prosciutto|pancetta|guanciale|salsicc|macinat|bresaola|orata|\\bcarne"],
@@ -147,7 +147,10 @@ export const PACKS = [
 ];
 
 /** Condimenti che si usano a occhio. */
-export const STAPLES = "^(olio|sale|pepe|aceto|zucchero|spezie|origano|timo|alloro|maggiorana|cannella|curcuma|paprika|curry|cumino|noce moscata|chiodi di garofano|peperoncino|zafferano|zenzero in polvere|aglio in polvere|erbe (aromatiche|di provenza)|semi di finocchio|dado|senape|salsa di soia)\\b";
+export const STAPLES = "^(olio|sale|pepe|aceto|zucchero|spezie|origano|timo|alloro|maggiorana|cannella|curcuma|paprika|curry|cumino|noce moscata|chiodi di garofano|peperoncino|zafferano|zenzero in polvere|aglio in polvere|coriandolo|cardamomo|anice stellato|garam masala|pimento|sumac|erbe (aromatiche|di provenza)|semi di finocchio|dado|senape|salsa di soia)\\b";
+
+/** Condimenti che non sono spezie: tutti gli altri stanno nella sezione Spezie, perché durano molto di più. */
+export const NOT_SPICE = "^(olio|sale|aceto|zucchero|dado|senape|salsa di soia)\\b";
 
 export const UNITS = {"kg": ["g", 1000.0], "g": ["g", 1.0], "gr": ["g", 1.0], "grammi": ["g", 1.0], "hg": ["g", 100.0], "etti": ["g", 100.0], "etto": ["g", 100.0], "l": ["ml", 1000.0], "litro": ["ml", 1000.0], "litri": ["ml", 1000.0], "dl": ["ml", 100.0], "cl": ["ml", 10.0], "ml": ["ml", 1.0], "cucchiaio": ["cucchiai", 1.0], "cucchiai": ["cucchiai", 1.0], "cucchiaino": ["cucchiaini", 1.0], "cucchiaini": ["cucchiaini", 1.0], "spicchio": ["spicchi", 1.0], "spicchi": ["spicchi", 1.0], "fetta": ["fette", 1.0], "fette": ["fette", 1.0], "pz": ["", 1.0]};
 
