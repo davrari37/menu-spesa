@@ -115,24 +115,34 @@ export const FOODS = [
   ["cacao", 350.0, 20.0, 15.0, 22.0, null],
   ["nutella|crema di nocciole", 540.0, 6.0, 57.0, 31.0, null],
   ["biscott", 440.0, 7.0, 72.0, 14.0, 10.0],
-  ["vino", 75.0, 0.1, 1.0, 0.0, null],
-  ["birra", 38.0, 0.4, 3.5, 0.0, null],
+  ["lievito di birra", 0.0, 0.0, 0.0, 0.0, null],
+  ["aceto", 40.0, 3.0, 4.0, 1.0, null],
+  ["acqua tonica|\\btonica\\b|ginger (beer|ale)|\\bcola\\b", 35.0, 0.0, 8.8, 0.0, null],
+  ["\\blime\\b", 30.0, 0.7, 8.0, 0.2, 70.0],
+  ["prosecc|spumant|champagne|franciacorta|cava\\b", 80.0, 0.2, 2.0, 0.0, 750.0],
+  ["vermut|vermouth|martini|marsala|\\bporto\\b|passito|vin santo|sherry", 150.0, 0.1, 14.0, 0.0, 750.0],
+  ["\\baperol|select", 150.0, 0.0, 20.0, 0.0, 700.0],
+  ["\\bgin\\b|vodka|\\brh?um\\b|whisk|bourbon|tequila|mezcal|grappa|cognac|brandy|cachaca|pisco", 225.0, 0.0, 0.0, 0.0, 700.0],
+  ["campari|bitter|liquor|^amar[oi]\\b|limoncell|triple sec|cointreau|sambuca|amaretto|nocino|maraschino|baileys|cynar", 290.0, 0.0, 30.0, 0.0, 700.0],
+  ["\\bvino|lambrusco|chianti|\\bsidro", 75.0, 0.1, 1.0, 0.0, 750.0],
+  ["birr[ae]", 38.0, 0.4, 3.5, 0.0, 330.0],
   ["aceto|salsa di soia|senape", 40.0, 3.0, 4.0, 1.0, null],
   ["brodo", 5.0, 0.4, 0.5, 0.2, null],
-  ["acqua|\\bsale\\b|\\bpepe\\b|basilico|prezzemolo|rosmarino|salvia|origano|timo\\b|menta|alloro|spezie|cumino|curry|zafferano|maggiorana|chiodi di garofano|coriandolo|cardamomo|anice stellato|garam masala|pimento|sumac|curcuma|paprika|cannella|noce moscata|lievito|bicarbonato|caffe|\\bte\\b", 0.0, 0.0, 0.0, 0.0, null],
+  ["acqua|\\bsoda\\b|ghiaccio|\\bsale\\b|\\bpepe\\b|basilico|prezzemolo|rosmarino|salvia|origano|timo\\b|menta|alloro|spezie|cumino|curry|zafferano|maggiorana|chiodi di garofano|coriandolo|cardamomo|anice stellato|garam masala|pimento|sumac|curcuma|paprika|cannella|noce moscata|lievito|bicarbonato|caffe|\\bte\\b", 0.0, 0.0, 0.0, 0.0, null],
 ];
 
-export const DEPS = ["Ortofrutta", "Carne e pesce", "Latticini e uova", "Pane e cereali", "Dispensa", "Surgelati", "Casa e igiene", "Altro"];
+export const DEPS = ["Ortofrutta", "Carne e pesce", "Latticini e uova", "Pane e cereali", "Dispensa", "Surgelati", "Vini e liquori", "Casa e igiene", "Altro"];
 
 /** Reparto suggerito in base al nome. */
 export const GUESS = [
   ["Casa e igiene", "detersiv|sapone|shampoo|bagnoschiuma|dentifric|spazzolin|spugn|candeggin|ammorbid|sgrassat|tovagliol|fazzolett|scottex|carta (igienica|da cucina|forno)|pellicola|alluminio|sacchett|sacchi"],
   ["Surgelati", "surgelat"],
+  ["Vini e liquori", "^(?!(aceto|lievito|aroma|gelatina|riduzione|glassa|cioccolat|caramelle|torta|pane)\\b)(?!(?!liquor|grappa|vodka).*\\b(al|alla|allo) )(?!.*\\bda (vino|birra|cocktail|liquore|spumante))(.*\\b(vin[oi]|birr[ae]|prosecc\\w+|spumant\\w+|champagne|franciacorta|lambrusco|chianti|passito|vin santo|vermut|vermouth|marsala|sherry|gin|vodka|rh?um|whisky|whiskey|tequila|mezcal|grappa|cognac|brandy|cachaca|liquor\\w+|limoncello|sambuca|nocino|maraschino|triple sec|cointreau|baileys|cynar|campari|aperol|bitter|angostura|sidro)\\b|amar[oi]\\b|amaretto\\b|martini\\b|porto\\b|bourbon\\b|select$|pisco\\b|moscato\\b)"],
   ["Dispensa", "passata|pelati|\\bolio|aceto|sale\\b|pepe\\b|zucchero|miele|farina|lievito|lenticchie|ceci\\b|fagioli\\b|tonno in|caffe|\\bte\\b|cacao|mandorle|noci\\b|nocciole|frutta secca|spezie|origano|paprika|curry|cumino|curcuma|cannella|zafferano|noce moscata|chiodi di garofano|coriandolo|cardamomo|anice stellato|garam masala|pimento|sumac|brodo|marmellata|dado\\b"],
   ["Pane e cereali", "\\bpane\\b|panin|pasta|spaghetti|penne|\\briso\\b|avena|farro|\\borzo|cous|fette bisc|cereali|gnocchi"],
   ["Latticini e uova", "latte|yogurt|uov|burro|formagg|mozzarell|parmigian|ricott|feta\\b|panna|\\bgrana|pecorino"],
   ["Carne e pesce", "pollo|manzo|maiale|tacchino|vitello|salmone|merluzzo|tonno|pesce|gamber|prosciutto|pancetta|guanciale|salsicc|macinat|bresaola|orata|\\bcarne"],
-  ["Ortofrutta", "pomodor|insalat|zucchin|carot|cipoll|aglio|patat|melanzan|peperon|spinac|limon|mel[ae]\\b|banan|frutt|sedano|basilico|prezzemolo|broccol|fung|zucca|lattuga|aranc|\\bper[ae]\\b|finocch|cavol|mirtill|lampon|fragol|rosmarino|avocado|cetriol|verdur"],
+  ["Ortofrutta", "pomodor|insalat|zucchin|carot|cipoll|aglio|patat|melanzan|peperon|spinac|limon|mel[ae]\\b|banan|frutt|sedano|basilico|prezzemolo|broccol|fung|zucca|lattuga|aranc|\\bper[ae]\\b|finocch|cavol|mirtill|lampon|fragol|rosmarino|avocado|cetriol|verdur|\\blime\\b|\\bmenta\\b"],
 ];
 
 /** Formati in vendita di partenza: espressione, formati, unità. */
@@ -144,6 +154,9 @@ export const PACKS = [
   ["^latte( (intero|fresco|scremato|parzialmente scremato))*$", [1000.0], "ml"],
   ["^burro$", [250.0], "g"],
   ["^uova$", [6.0], ""],
+  ["^(vino( (bianco|rosso|rosato|frizzante|secco))*|prosecco|spumante|champagne|vermouth( (rosso|bianco|dry|secco))?)$", [750.0], "ml"],
+  ["^(gin|vodka|tequila|rum( (bianco|chiaro|scuro))?|whisky|whiskey|bourbon|campari|bitter campari|aperol|triple sec|cointreau|grappa|cognac|brandy)$", [700.0], "ml"],
+  ["^birra( (chiara|bionda|rossa|scura))?$", [330.0, 660.0], "ml"],
 ];
 
 /** Condimenti che si usano a occhio. */
@@ -152,9 +165,9 @@ export const STAPLES = "^(olio|sale|pepe|aceto|zucchero|spezie|origano|timo|allo
 /** Condimenti che non sono spezie: tutti gli altri stanno nella sezione Spezie, perché durano molto di più. */
 export const NOT_SPICE = "^(olio|sale|aceto|zucchero|dado|senape|salsa di soia)\\b";
 
-export const UNITS = {"kg": ["g", 1000.0], "g": ["g", 1.0], "gr": ["g", 1.0], "grammi": ["g", 1.0], "hg": ["g", 100.0], "etti": ["g", 100.0], "etto": ["g", 100.0], "l": ["ml", 1000.0], "litro": ["ml", 1000.0], "litri": ["ml", 1000.0], "dl": ["ml", 100.0], "cl": ["ml", 10.0], "ml": ["ml", 1.0], "cucchiaio": ["cucchiai", 1.0], "cucchiai": ["cucchiai", 1.0], "cucchiaino": ["cucchiaini", 1.0], "cucchiaini": ["cucchiaini", 1.0], "spicchio": ["spicchi", 1.0], "spicchi": ["spicchi", 1.0], "fetta": ["fette", 1.0], "fette": ["fette", 1.0], "pz": ["", 1.0]};
+export const UNITS = {"kg": ["g", 1000.0], "g": ["g", 1.0], "gr": ["g", 1.0], "grammi": ["g", 1.0], "hg": ["g", 100.0], "etti": ["g", 100.0], "etto": ["g", 100.0], "l": ["ml", 1000.0], "litro": ["ml", 1000.0], "litri": ["ml", 1000.0], "dl": ["ml", 100.0], "cl": ["ml", 10.0], "ml": ["ml", 1.0], "cucchiaio": ["cucchiai", 1.0], "cucchiai": ["cucchiai", 1.0], "cucchiaino": ["cucchiaini", 1.0], "cucchiaini": ["cucchiaini", 1.0], "spicchio": ["spicchi", 1.0], "spicchi": ["spicchi", 1.0], "fetta": ["fette", 1.0], "fette": ["fette", 1.0], "pz": ["", 1.0], "bottiglia": ["", 1.0], "bottiglie": ["", 1.0]};
 
-export const SAME = {"uovo": "uova", "pomodoro": "pomodori", "zucchina": "zucchine", "carota": "carote", "cipolla": "cipolle", "patata": "patate", "limone": "limoni", "banana": "banane", "mela": "mele", "melanzana": "melanzane", "peperone": "peperoni", "olio d'oliva": "olio", "olio di oliva": "olio", "olio evo": "olio", "olio extravergine": "olio", "olio extravergine d'oliva": "olio", "olio extravergine di oliva": "olio", "olio extra vergine": "olio", "olio extra vergine d'oliva": "olio", "olio extra vergine di oliva": "olio", "olio evo d'oliva": "olio", "sale fino": "sale", "sale da cucina": "sale", "pepe nero": "pepe", "pepe nero macinato": "pepe", "pepe macinato": "pepe", "zucchero semolato": "zucchero"};
+export const SAME = {"uovo": "uova", "pomodoro": "pomodori", "zucchina": "zucchine", "carota": "carote", "cipolla": "cipolle", "patata": "patate", "limone": "limoni", "banana": "banane", "arancia": "arance", "mela": "mele", "melanzana": "melanzane", "peperone": "peperoni", "olio d'oliva": "olio", "olio di oliva": "olio", "olio evo": "olio", "olio extravergine": "olio", "olio extravergine d'oliva": "olio", "olio extravergine di oliva": "olio", "olio extra vergine": "olio", "olio extra vergine d'oliva": "olio", "olio extra vergine di oliva": "olio", "olio evo d'oliva": "olio", "sale fino": "sale", "sale da cucina": "sale", "pepe nero": "pepe", "pepe nero macinato": "pepe", "pepe macinato": "pepe", "zucchero semolato": "zucchero", "birre": "birra", "vini": "vino", "vermut": "vermouth"};
 
 /** Testo da dare a Claude o ChatGPT insieme alle foto di una o più ricette. */
 export const AI_REQUEST = `Trascrivi le ricette nelle foto che ti allego.
@@ -165,7 +178,7 @@ export const AI_REQUEST = `Trascrivi le ricette nelle foto che ti allego.
 - Un ingrediente per riga, con la quantità davanti. Usa g, ml, cucchiai, cucchiaini o il numero di pezzi. Se la quantità manca scrivi q.b.
 - Se due ingredienti sono intercambiabili mettili sulla stessa riga separati da "oppure".
 - Se la ricetta ha più parti (per esempio impasto e ripieno) elenca tutti gli ingredienti di seguito, senza sottotitoli.
-- In "Pasti" scrivi una o più voci fra Colazione, Pranzo, Cena, Dolci.
+- In "Pasti" scrivi una o più voci fra Colazione, Pranzo, Cena, Dolci, Cocktail.
 - Se porzioni o minuti non sono indicati, lascia vuoto dopo i due punti.
 - Rispondi solo con i blocchi, in questo formato esatto:
 
@@ -207,3 +220,102 @@ export const FAMILIES = [
 ];
 /** Preparati che contengono il nome di un altro ingrediente: "farina di ceci" non sostituisce i ceci. */
 export const NOT_SWAP = "^(farina|brodo|semi|olio|dado|crema|pesto|sugo|succo|estratto|aroma|lievito|bevanda|burro|latte di|latte cond)\\b";
+
+/** Cocktail da aggiungere al ricettario con un tocco, nello stesso formato di Importa. */
+export const COCKTAILS = `# Spritz
+Ingredienti:
+90 ml prosecco
+60 ml aperol
+30 ml soda
+1/2 arancia
+ghiaccio q.b.
+Preparazione:
+Riempi il calice di ghiaccio, versa prosecco e aperol, allunga con la soda. Guarnisci con una fetta d'arancia.
+
+# Hugo
+Ingredienti:
+120 ml prosecco
+30 ml sciroppo di sambuco
+30 ml soda
+1/2 lime
+menta q.b.
+ghiaccio q.b.
+Preparazione:
+Riempi il calice di ghiaccio, versa lo sciroppo, il prosecco e la soda. Mescola piano e aggiungi lime e menta.
+
+# Negroni
+Ingredienti:
+30 ml gin
+30 ml campari
+30 ml vermouth rosso
+1/2 arancia
+ghiaccio q.b.
+Preparazione:
+Versa tutto in un bicchiere basso pieno di ghiaccio e mescola. Guarnisci con una fetta d'arancia.
+
+# Americano
+Ingredienti:
+30 ml campari
+30 ml vermouth rosso
+60 ml soda
+1/2 arancia
+ghiaccio q.b.
+Preparazione:
+Versa campari e vermouth sul ghiaccio, allunga con la soda e guarnisci con una fetta d'arancia.
+
+# Gin tonic
+Ingredienti:
+50 ml gin
+150 ml acqua tonica
+1/2 limone
+ghiaccio q.b.
+Preparazione:
+Riempi il bicchiere di ghiaccio, versa il gin, poi la tonica fredda. Mescola una volta sola e aggiungi il limone.
+
+# Mojito
+Ingredienti:
+45 ml rum bianco
+1/2 lime
+2 cucchiaini zucchero
+60 ml soda
+menta q.b.
+ghiaccio q.b.
+Preparazione:
+Schiaccia piano lime, zucchero e menta nel bicchiere. Aggiungi ghiaccio e rum, poi allunga con la soda.
+
+# Moscow mule
+Ingredienti:
+45 ml vodka
+120 ml ginger beer
+1/2 lime
+ghiaccio q.b.
+Preparazione:
+Versa la vodka e il succo di lime sul ghiaccio, poi allunga con la ginger beer.
+
+# Margarita
+Ingredienti:
+50 ml tequila
+20 ml triple sec
+1/2 lime
+sale q.b.
+ghiaccio q.b.
+Preparazione:
+Bagna il bordo del bicchiere con il lime e passalo nel sale. Agita gli altri ingredienti con il ghiaccio e filtra.
+
+# Daiquiri
+Ingredienti:
+60 ml rum bianco
+1 lime
+2 cucchiaini zucchero
+ghiaccio q.b.
+Preparazione:
+Spremi il lime, agita tutto con il ghiaccio e filtra in una coppetta fredda.
+
+# Old fashioned
+Ingredienti:
+45 ml bourbon oppure 45 ml whisky
+1 cucchiaino zucchero
+2 gocce di angostura
+ghiaccio q.b.
+Preparazione:
+Sciogli lo zucchero con l'angostura e un goccio d'acqua. Aggiungi ghiaccio e whisky e mescola a lungo.`;

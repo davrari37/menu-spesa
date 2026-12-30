@@ -158,3 +158,22 @@ test('le spezie stanno a parte e durano di più', () => {
   L.setSpice(d, 'olio', true, DAY); assert.equal(L.isSpice(d, 'olio'), true); assert.equal(L.staple(d, 'olio').days, 365);
   L.setSpice(d, 'olio', false, DAY); assert.equal(L.staple(d, 'olio').days, 30);
 });
+
+test('cantina, cocktail e uso come lista della spesa', () => {
+  const d = L.emptyData(), add = t => L.addHome(d, L.parseIngredient(t)), have = () => Object.fromEntries(d.pantry.map(s => [s.name, L.stockText(d, s)]));
+  ['2 bottiglie di gin', 'campari', '500 ml vermouth rosso', 'aceto di vino', '300 g riso'].forEach(add);
+  assert.deepEqual(have(), { gin: '2 bottiglie', campari: '1 bottiglia', 'vermouth rosso': '500 ml', 'aceto di vino': "c'è", riso: '300 g' });
+  assert.deepEqual(['gin', 'ginger beer', 'rum bianco', 'babà al rum', 'liquore al caffè', 'bicchieri da vino', 'lievito di birra', 'cacao amaro', 'amaro'].map(n => L.inCellar(d, n)), [true, false, true, false, true, false, false, false, true]);
+  L.newCocktails(d).forEach(r => L.saveRecipe(d, r)); assert.equal(d.recipes.length, 10); assert.equal(L.newCocktails(d).length, 0);
+  assert.equal(L.suggest(d, W, true)[0].recipe.name, 'Negroni'); assert.equal(L.suggest(d, W).length, 0);
+  const r = d.recipes.find(x => x.name === 'Negroni');
+  assert.equal(L.buyMissing(d, r, 2), 1); assert.equal(L.buyMissing(d, r, 2), 0); assert.equal(d.extras[0].text, '1 arance');
+  L.cookNow(d, r, 2); assert.equal(have().gin, '1 bottiglia + 640 ml'); assert.equal(have()['vermouth rosso'], '440 ml');
+  assert.deepEqual(L.splitItems('latte, 1,5 l acqua;pane\n'), ['latte', '1,5 l acqua', 'pane']);
+  d.extras.push({ id: 'a', text: 'Detersivo', done: false, dep: null }, { id: 'b', text: 'olio', done: false, dep: null });
+  L.takeAll(d, W, W); L.storeBought(d, W, DAY, W);
+  assert.equal(d.extras.length, 0); assert.equal(have().arance, '1'); assert.equal(have().Detersivo, undefined); assert.equal(L.staple(d, 'olio').bought, DAY);
+  assert.deepEqual(L.frequent(d).map(o => o.name), ['arance', 'detersivo', 'olio']);
+  d.extras.push({ id: 'c', text: 'Detersivo', done: false, dep: null }); assert.equal(L.frequent(d).length, 2); L.dropExtra(d, 'c'); assert.equal(L.frequent(d).length, 2);
+  assert.deepEqual(L.parseRecipes('# Spritz\nPasti: Cocktail\nIngredienti:\n60 ml aperol')[0].meals, [4]);
+});
